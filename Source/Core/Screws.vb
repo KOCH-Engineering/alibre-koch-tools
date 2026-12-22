@@ -171,6 +171,39 @@ Namespace KochTools
             Return Nothing
         End Function
 
+        ' preferred lengths (ISO 4762 / 10642 / 7380 use the same series) and the usual range per size
+        Private Shared ReadOnly Lengths As Double() = {2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90,
+                                                       100, 110, 120, 130, 140, 150, 160, 180, 200, 220, 240, 260, 280, 300}
+        Private Shared ReadOnly Ranges As New Dictionary(Of String, Double()) From {
+            {"4762 M2", {3, 20}}, {"4762 M2.5", {4, 25}}, {"4762 M3", {5, 30}}, {"4762 M4", {6, 40}}, {"4762 M5", {8, 50}},
+            {"4762 M6", {10, 60}}, {"4762 M8", {12, 80}}, {"4762 M10", {16, 100}}, {"4762 M12", {20, 120}}, {"4762 M16", {25, 160}},
+            {"4762 M20", {30, 200}},
+            {"10642 M3", {8, 30}}, {"10642 M4", {8, 40}}, {"10642 M5", {8, 50}}, {"10642 M6", {8, 60}}, {"10642 M8", {10, 80}},
+            {"10642 M10", {12, 100}}, {"10642 M12", {20, 100}}, {"10642 M16", {30, 100}}, {"10642 M20", {35, 100}},
+            {"7380 M3", {4, 12}}, {"7380 M4", {6, 16}}, {"7380 M5", {8, 20}}, {"7380 M6", {10, 30}}, {"7380 M8", {12, 40}},
+            {"7380 M10", {16, 40}}, {"7380 M12", {20, 50}}, {"7380 M16", {30, 60}}}
+
+        ''' <summary>"" for a length the standard lists, else a short note - the screw can still be made
+        ''' (a special length is handy for 3D printing).</summary>
+        Public Shared Function LengthNote(spec As ScrewSpec) As String
+            If spec.IsNut OrElse spec.Length <= 0 Then Return ""
+            Dim key = Standard(spec.Head).Replace("ISO ", "") & " " & spec.Size.Name
+            Dim rg As Double() = Nothing
+            Dim listed = Array.Exists(Lengths, Function(x) Math.Abs(x - spec.Length) < 0.001)
+            Dim inRange = Not Ranges.TryGetValue(key, rg) OrElse (spec.Length >= rg(0) - 0.001 AndAlso spec.Length <= rg(1) + 0.001)
+            If listed AndAlso inRange Then Return ""
+            Dim below = Array.FindLast(Lengths, Function(x) x < spec.Length)
+            Dim above = Array.Find(Lengths, Function(x) x > spec.Length)
+            Dim near As New List(Of String)
+            For Each v In {below, above}
+                If v > 0 AndAlso (rg Is Nothing OrElse (v >= rg(0) AndAlso v <= rg(1))) Then near.Add(v.ToString(CultureInfo.InvariantCulture))
+            Next
+            Dim txt = "Not a standard length for " & spec.Size.Name & " " & Standard(spec.Head)
+            If rg IsNot Nothing Then txt &= " (usually " & rg(0).ToString(CultureInfo.InvariantCulture) & "–" & rg(1).ToString(CultureInfo.InvariantCulture) & " mm)"
+            If near.Count > 0 Then txt &= "; nearest: " & String.Join(" or ", near) & " mm"
+            Return txt & " – it can be made anyway."
+        End Function
+
         ''' <summary>"" when the screw can be made, else why not.</summary>
         Public Shared Function Check(spec As ScrewSpec) As String
             If HeadDims(spec.Head, spec.Size) Is Nothing Then Return spec.Size.Name & " is not in " & Standard(spec.Head) & "."

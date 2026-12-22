@@ -90,9 +90,9 @@ Namespace KochTools
                 y += Ui.Px(34)
             End If
             _info.ForeColor = Color.DimGray
-            _info.SetBounds(x, y, w - 2 * x, Ui.Px(48))
+            _info.SetBounds(x, y, w - 2 * x, Ui.Px(64))
             Controls.Add(_info)
-            y += Ui.Px(52)
+            y += Ui.Px(68)
 
             _ok.Text = If(_assembly, "Insert", "Make")
             _ok.SetBounds(w - x - Ui.Px(190), y, Ui.Px(90), Ui.Px(30))
@@ -220,6 +220,12 @@ Namespace KochTools
             Else
                 txt = String.Format(Globalization.CultureInfo.InvariantCulture,
                     "{0}: head Ø{1} × {2}, hex {3}, pitch {4}, thread {5:0.#} mm.", s.Designation, s.Dk, s.K, s.S, z.P, s.ThreadLength)
+            End If
+            Dim note = Screws.LengthNote(s)
+            If note <> "" Then
+                ' a special length is allowed (handy for 3D printing) - only said, not stopped
+                txt = note & vbCrLf & txt
+                _info.ForeColor = Color.FromArgb(&HB4, &H53, &H9)
             End If
             txt &= vbCrLf & If(ScrewBuilder.IsCurrent(s), "Already made – the saved part is used.", "New – it is made and saved once.")
             _info.Text = txt
