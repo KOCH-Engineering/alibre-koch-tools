@@ -13,8 +13,6 @@ Namespace KochTools
         Public Property LastScrew As String = "M3x25"
         Public Property LastFinish As Integer = 0
         Public Property Modelled As Boolean = True
-        ''' <summary>The helix direction that gives a right-hand thread in Alibre (found by test).</summary>
-        Public Property HelixClockwise As Boolean = False
 
         Public Shared ReadOnly Property Folder As String
             Get
@@ -42,7 +40,6 @@ Namespace KochTools
                 If d.TryGetValue("LastScrew", v) AndAlso v <> "" Then s.LastScrew = v
                 If d.TryGetValue("LastFinish", v) Then Integer.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, s.LastFinish)
                 If d.TryGetValue("Modelled", v) Then s.Modelled = (v = "1")
-                If d.TryGetValue("HelixClockwise", v) Then s.HelixClockwise = (v = "1")
             Catch ex As Exception
                 Plugin.Log("Reading settings failed: " & ex.Message)
             End Try
@@ -56,8 +53,7 @@ Namespace KochTools
                     "ScrewFolder=" & ScrewFolder,
                     "LastScrew=" & LastScrew,
                     "LastFinish=" & LastFinish.ToString(CultureInfo.InvariantCulture),
-                    "Modelled=" & If(Modelled, "1", "0"),
-                    "HelixClockwise=" & If(HelixClockwise, "1", "0")})
+                    "Modelled=" & If(Modelled, "1", "0")})
             Catch ex As Exception
                 Plugin.Log("Saving settings failed: " & ex.Message)
             End Try

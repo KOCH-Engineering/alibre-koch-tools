@@ -26,6 +26,8 @@ Namespace KochTools
         Private Const AD_CONSTANT As Integer = 0
         Private Const AD_NATURAL As Integer = 0
         Private Const AD_HIGH As Integer = 2
+        ''' <summary>Clockwise = True gives a right-hand thread here (False made a left-hand one - seen in Alibre 29).</summary>
+        Private Const RightHand As Boolean = True
 
         ''' <summary>The file a screw is kept in - made once, used again every time after.</summary>
         Public Shared Function FileFor(spec As ScrewSpec) As String
@@ -193,7 +195,6 @@ Namespace KochTools
             ' material the groove takes away: area inside the screw x path length (to see the cut really happened)
             Dim area = (0.875 * p + wRoot) / 2 * h3
             Dim expect = area * 2 * Math.PI * (r - h3 / 2) * (spec.ThreadLength / p) * U * U * U
-            Dim cfg = KochTools.Settings.Load()
 
             ' Alibre's API documents little about this call, so a few ways are tried and each one is logged:
             ' axis = a reference line in the profile sketch or the part's Y axis; optional values given or left empty
@@ -218,15 +219,15 @@ Namespace KochTools
                             Dim before = Volume(part)
                             Dim f As Object = Nothing
                             Dim what = String.Format("axis={0} empty={1} parallel={2} reverse={3} clockwise={4}",
-                                                     If(axisMode = 0, "sketch line", "Y axis"), empty, parallel, reverse, cfg.HelixClockwise)
+                                                     If(axisMode = 0, "sketch line", "Y axis"), empty, parallel, reverse, RightHand)
                             Try
                                 If empty Then
-                                    f = part.Features.AddHelicalCutout(sk, parallel, axisObj, AD_HEIGHT_PITCH, cfg.HelixClockwise, reverse,
+                                    f = part.Features.AddHelicalCutout(sk, parallel, axisObj, AD_HEIGHT_PITCH, RightHand, reverse,
                                                                        height, p * U, turns, AD_CONSTANT, Nothing, Nothing, Nothing,
                                                                        AD_NATURAL, Nothing, Nothing, AD_NATURAL, Nothing, Nothing,
                                                                        name, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing)
                                 Else
-                                    f = part.Features.AddHelicalCutout(sk, parallel, axisObj, AD_HEIGHT_PITCH, cfg.HelixClockwise, reverse,
+                                    f = part.Features.AddHelicalCutout(sk, parallel, axisObj, AD_HEIGHT_PITCH, RightHand, reverse,
                                                                        height, p * U, turns, AD_CONSTANT, 1.0, p * U, 0.0,
                                                                        AD_NATURAL, 0.0, 0.0, AD_NATURAL, 0.0, 0.0,
                                                                        name, "", "", "", "", "", "", "", "", "")
