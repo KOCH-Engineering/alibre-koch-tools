@@ -74,7 +74,7 @@ Namespace KochTools
             _close.Text = "Close"
             _close.DialogResult = DialogResult.Cancel
             _close.SetBounds(w - x - Ui.Px(104), ClientSize.Height - Ui.Px(48), Ui.Px(104), Ui.Px(32))
-            _use.SetBounds(x, ClientSize.Height - Ui.Px(48), Ui.Px(190), Ui.Px(32))
+            _use.SetBounds(x, ClientSize.Height - Ui.Px(48), Ui.Px(250), Ui.Px(32))
             _use.Visible = False
             AddHandler _use.Click, AddressOf OnUse
             Controls.Add(_use)
@@ -160,7 +160,7 @@ Namespace KochTools
                 t &= "The test points to the palette you have chosen."
             Else
                 _title.Text = "Suggestion: " & pick
-                t &= "Click the palette button at the top right of Alibre's title bar and choose " & pick & ". " &
+                t &= "Click Make 3D colours below for a colour scheme in the 3D view that suits your result, and choose " & pick & " (or Dark Mode " & pick & ") with the palette button in Alibre's title bar for the icons. " &
                      "Use it for a few days and see if selected faces, the edge under the mouse and sketch states are easier to tell apart." &
                      vbCrLf & vbCrLf & "You can always go back" & If(_current = "", ".", " to " & _current & ".")
             End If
@@ -172,28 +172,35 @@ Namespace KochTools
             ' switch Alibre to the suggested palette - only when the user clicks it
             ' (switched off 2026-12-22: setting the skin palette from here left Alibre's 3D view empty -
             '  Alibre's own palette button does more; until that is known the user chooses it there)
-            If False AndAlso pick <> "" AndAlso pick <> _current Then
-                _use.Text = "Use " & pick
+            If pick <> "" Then
+                _use.Text = "Make 3D colours for " & pick
                 _use.Tag = pick
                 _use.Enabled = True
                 _use.Visible = True
             End If
         End Sub
 
+        ''' <summary>Adds a canvas colour scheme for the suggested kind and chooses it - Alibre's icon palette is
+        ''' left to the user (Alibre's own palette button).</summary>
         Private Sub OnUse(sender As Object, e As EventArgs)
             Dim pick = CStr(_use.Tag)
-            Dim why = Palette.Apply(pick)
-            If why = "" Then
-                _use.Text = "✓ Alibre uses " & pick
+            Try
+                Cursor.Current = Cursors.WaitCursor
+                Dim name = CanvasScheme.Make(pick)
+                _use.Text = "✓ 3D colours made"
                 _use.Enabled = False
-                _text.Text &= vbCrLf & vbCrLf & "Alibre now uses " & pick & ". " &
-                              "To go back, choose another palette with the palette button in Alibre's title bar."
-            Else
-                MessageBox.Show(Me, "The palette could not be switched (" & why & ")." & vbCrLf & vbCrLf &
-                                "Choose " & pick & " with the palette button at the top right of Alibre's title bar.",
-                                Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
-            End If
+                _text.Text &= vbCrLf & vbCrLf & "The 3D view now uses the colour scheme '" & name & "': selected, under the mouse and the " &
+                              "sketch states differ in ways that are easy to see with your result. Your own schemes are unchanged - " &
+                              "choose one of them in Options > Display > Color Scheme to go back." & vbCrLf & vbCrLf &
+                              "For the icons, choose " & pick & " - or Dark Mode " & pick & " - with the palette button in Alibre's title bar."
+            Catch ex As Exception
+                Plugin.Log("Making the 3D colours failed: " & ex.ToString())
+                MessageBox.Show(Me, "The 3D colours could not be made (" & ex.Message & ").", Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Finally
+                Cursor.Current = Cursors.Default
+            End Try
         End Sub
+
     End Class
 
 End Namespace
