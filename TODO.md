@@ -25,3 +25,12 @@
   thread 2.791, square nut pocket 5.600 x 2.150, hex nut pocket 5.456 across flats.
 - Nuts measured by Henrik (Prusa M3nS): 5.4 x 5.4 x 1.7 - within DIN 562 (max 5.5 x 1.8). Parts stay at the nominal
   (max) size; the pocket adds the clearance.
+
+## Colours - status 2026-12-22 evening
+- Dark Mode Deuteranopia / Protanopia / Tritanopia: added to Alibre's own palette list at start and chosen again at
+  start when it was the user's palette (Alibre looks for it before the add-on has added it: palette '' and white texts).
+  Verified with a restart 20:17 ("palette '' -> 'Dark Mode Deuteranopia'").
+- Switched off: choosing a palette from the add-on while designs are open (empty 3D view) and the KOCH canvas colour
+  schemes (Alibre error in GeometryListener.checkCurrentLocation in a sketch). Next try: compare a scheme Alibre makes
+  with New... against one made by the add-on, and never switch while a sketch is open.
+- Fully defined sketch must never be black (black model edges hide it).
