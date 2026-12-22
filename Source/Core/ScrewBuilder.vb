@@ -82,6 +82,8 @@ Namespace KochTools
             End Try
             Dim sw = Diagnostics.Stopwatch.StartNew()
             Cursor.Current = Cursors.WaitCursor
+            ' the wait window stays until Alibre has finished showing the screw in the assembly (see BusyForm)
+            Dim busy As BusyForm = Nothing
             Try
                 If Not IsCurrent(spec) Then
                     Directory.CreateDirectory(Path.GetDirectoryName(file))
@@ -93,9 +95,10 @@ Namespace KochTools
                     ' in an assembly: first out of sight; if Alibre's helical cut refuses that (it did on Alibre 29),
                     ' in its own window - then saved, closed again and inserted
                     Dim part As Object = Nothing
-                    Using busy As New BusyForm(owner, "Making " & spec.PartName & " …",
-                                               "The first time a size is made takes a few seconds - please wait." & vbCrLf &
-                                               "After that it is used again at once.")
+                    busy = New BusyForm(owner, "Making " & spec.PartName & " …",
+                                        "The first time a size is made takes a few seconds - please wait." & vbCrLf &
+                                        "After that it is used again at once.")
+                    If True Then
                         If isAssembly Then
                             Try
                                 part = Build(root, spec, False)
@@ -109,7 +112,7 @@ Namespace KochTools
                         busy.Bring()
                         SaveTo(part, file, spec.PartName)
                         If isAssembly Then part.Close(False)
-                    End Using
+                    End If
                     If IO.File.Exists(file) Then Remember(file)
                     Plugin.Log("Screw " & spec.PartName & " made in " & sw.ElapsedMilliseconds & " ms and saved")
                     If Not isAssembly Then Return
@@ -122,6 +125,7 @@ Namespace KochTools
                 End If
 
                 ' into the assembly: all copies are occurrences of the same part file, side by side along X
+                If busy Is Nothing Then busy = New BusyForm(owner, "Inserting " & spec.PartName & " …", "One moment.")
                 Dim occs = session.RootOccurrence.Occurrences
                 Dim gf = session.GeometryFactory
                 Dim gap = (spec.Dk + 2) * U
@@ -133,11 +137,13 @@ Namespace KochTools
                 Plugin.Log("Inserted " & quantity & " x " & spec.PartName & " into the assembly")
             Catch ex As Exception
                 Plugin.Log("Screw " & spec.PartName & " failed: " & ex.ToString())
+                If busy IsNot Nothing Then busy.Dispose() : busy = Nothing
                 MessageBox.Show(owner, "The screw could not be made:" & vbCrLf & ex.Message & vbCrLf & vbCrLf &
                                 "About… > Report a problem sends the log to KOCH Engineering.", Plugin.Title,
                                 MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Finally
                 Cursor.Current = Cursors.Default
+                If busy IsNot Nothing Then busy.Dispose()
             End Try
         End Sub
 

@@ -16,6 +16,13 @@ Namespace KochTools
         End Function
         <DllImport("user32.dll")> Private Shared Function SetForegroundWindow(hWnd As IntPtr) As Boolean
         End Function
+        <DllImport("user32.dll")> Private Shared Function SendMessageTimeout(hWnd As IntPtr, msg As Integer, wParam As IntPtr, lParam As IntPtr,
+                                                                            flags As Integer, timeout As Integer, ByRef result As IntPtr) As IntPtr
+        End Function
+
+        Private _done As Boolean           ' set by Dispose: the add-on's own work is over
+        Private _doneAt As DateTime
+        Private _answers As Integer        ' Alibre's window answered quickly this many times in a row
 
         Private ReadOnly _owner As IntPtr
         Private _form As Form
@@ -45,11 +52,23 @@ Namespace KochTools
                                            .Location = New Point(Ui.Px(20), Ui.Px(74)), .Size = New Size(w - Ui.Px(40), Ui.Px(40))})
             f.ClientSize = New Size(w, Ui.Px(122))
             AddHandler f.Shown, Sub() _ready.Set()
-            ' stays on top, also when Alibre opens the new part's window
-            Dim keep As New System.Windows.Forms.Timer With {.Interval = 500}
+            ' stays on top, also when Alibre opens the new part's window - and when the add-on is done, it waits
+            ' until Alibre itself has finished (closing the part window, drawing the screw in the assembly):
+            ' Alibre's window must answer at once three times in a row, at most 30 s
+            Dim keep As New System.Windows.Forms.Timer With {.Interval = 300}
             AddHandler keep.Tick, Sub()
                                       f.TopMost = False
                                       f.TopMost = True
+                                      If Not _done Then Return
+                                      Dim r As IntPtr
+                                      Dim ok = _owner = IntPtr.Zero OrElse
+                                               SendMessageTimeout(_owner, 0, IntPtr.Zero, IntPtr.Zero, 2, 150, r) <> IntPtr.Zero
+                                      _answers = If(ok, _answers + 1, 0)
+                                      If _answers >= 3 OrElse (DateTime.Now - _doneAt).TotalSeconds > 30 Then
+                                          keep.Stop()
+                                          GiveBack()
+                                          f.Close()
+                                      End If
                                   End Sub
             keep.Start()
             _form = f
@@ -61,12 +80,18 @@ Namespace KochTools
         Public Sub Bring()
         End Sub
 
+        ''' <summary>The add-on's work is done: the window closes by itself as soon as Alibre has finished too - and only
+        ''' then Alibre takes clicks again.</summary>
         Public Sub Dispose() Implements IDisposable.Dispose
-            Try
-                Dim f = _form
-                If f IsNot Nothing AndAlso f.IsHandleCreated Then f.BeginInvoke(New MethodInvoker(AddressOf f.Close))
-            Catch
-            End Try
+            If _done Then Return
+            _doneAt = DateTime.Now
+            _done = True
+            ' no window of its own (it did not start): give Alibre back at once
+            If _form Is Nothing Then GiveBack()
+        End Sub
+
+        ''' <summary>Alibre takes clicks again (clicks made while it was busy would otherwise all land afterwards).</summary>
+        Private Sub GiveBack()
             If _owner <> IntPtr.Zero Then
                 EnableWindow(_owner, True)
                 SetForegroundWindow(_owner)    ' back to the assembly
