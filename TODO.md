@@ -1,0 +1,13 @@
+# KOCH Tools – TODO
+
+## Screw
+- Verify on Alibre 29: units (cm), revolve angle, socket side, helix direction (right-hand), material names – see addon.log.
+- Hexagon socket: cone at the bottom (118°) and a small chamfer at the top.
+- Other heads later: ISO 10642 countersunk, ISO 7380 button head; nuts (ISO 4032), washers (ISO 7089), heat-set inserts.
+
+## Colour palette
+- Screenshots of the same model in every palette (selected face, edge under the mouse, constraint with error) → real colours → tune the test levels.
+- Alibre keeps the choice in `%APPDATA%\Alibre Design\<user>\User.NET.profile_<version>` as "Alibre Skin Palette". Only read it – never write it.
+
+## Ideas
+- Release the Alibre licence key, so it can be used on another computer (allowed by Alibre).

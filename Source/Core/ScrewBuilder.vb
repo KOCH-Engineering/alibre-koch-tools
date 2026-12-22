@@ -1,0 +1,293 @@
+' KOCH Tools - builds an ISO 4762 socket head cap screw in Alibre Design, the way a user would:
+' a revolved body, a hexagon socket cut and a helical cut for the thread (ISO 68-1 profile).
+' (c) 2026 KOCH Engineering (Henrik J. Koch, Denmark) - MIT License
+'
+' AlibreX works in centimetres, so every length in mm is multiplied by U. Each step is measured (volume and
+' centre of gravity), so a step that went the wrong way is undone and tried the other way.
+
+Option Strict Off
+
+Imports System.Collections.Generic
+Imports System.IO
+Imports System.Windows.Forms
+
+Namespace KochTools
+
+    Public NotInheritable Class ScrewBuilder
+        Private Sub New()
+        End Sub
+
+        Private Const U As Double = 0.1          ' mm -> cm
+        Private Const AD_ASSEMBLY As Integer = 2
+        Private Const AD_TO_DEPTH As Integer = 0
+        Private Const AD_MID_PLANE As Integer = 1
+        Private Const AD_ALONG_NORMAL As Integer = 0
+        Private Const AD_HEIGHT_PITCH As Integer = 1
+        Private Const AD_CONSTANT As Integer = 0
+        Private Const AD_NATURAL As Integer = 0
+        Private Const AD_HIGH As Integer = 2
+
+        ''' <summary>The file a screw is kept in - made once, used again every time after.</summary>
+        Public Shared Function FileFor(spec As ScrewSpec) As String
+            Return Path.Combine(Settings.Load().ScrewFolder, spec.PartName & ".AD_PRT")
+        End Function
+
+        ''' <summary>Opens the screw, or puts it into the open assembly (quantity times, all of the same part file).</summary>
+        Public Shared Sub Place(owner As IWin32Window, root As Object, session As Object, spec As ScrewSpec, quantity As Integer)
+            Dim file = FileFor(spec)
+            Dim isAssembly = False
+            Try
+                isAssembly = session IsNot Nothing AndAlso CInt(session.SessionType) = AD_ASSEMBLY
+            Catch
+            End Try
+            Dim sw = Diagnostics.Stopwatch.StartNew()
+            Cursor.Current = Cursors.WaitCursor
+            Try
+                If Not IO.File.Exists(file) Then
+                    Directory.CreateDirectory(Path.GetDirectoryName(file))
+                    ' in an assembly the part is made out of sight, saved and closed - and then inserted
+                    Dim part = Build(root, spec, Not isAssembly)
+                    Dim folder As Object = Path.GetDirectoryName(file)
+                    part.SaveAs(folder, spec.PartName)
+                    Plugin.Log("Screw " & spec.PartName & " made in " & sw.ElapsedMilliseconds & " ms and saved")
+                    If isAssembly Then part.Close(False)
+                    If Not isAssembly Then Return
+                Else
+                    Plugin.Log("Screw " & spec.PartName & " already made - using the saved part")
+                    If Not isAssembly Then
+                        root.OpenFileEx(file, True)
+                        Return
+                    End If
+                End If
+
+                ' into the assembly: all copies are occurrences of the same part file, side by side along X
+                Dim occs = session.RootOccurrence.Occurrences
+                Dim gf = session.GeometryFactory
+                Dim gap = (spec.Size.Dk + 2) * U
+                For i = 0 To quantity - 1
+                    Dim tr = gf.CreateTranslationTransformByXYZ(i * gap, 0.0, 0.0)
+                    Dim f As Object = file
+                    occs.Add(f, tr)
+                Next
+                Plugin.Log("Inserted " & quantity & " x " & spec.PartName & " into the assembly")
+            Catch ex As Exception
+                Plugin.Log("Screw " & spec.PartName & " failed: " & ex.ToString())
+                MessageBox.Show(owner, "The screw could not be made:" & vbCrLf & ex.Message & vbCrLf & vbCrLf &
+                                "About… > Report a problem sends the log to KOCH Engineering.", Plugin.Title,
+                                MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Finally
+                Cursor.Current = Cursors.Default
+            End Try
+        End Sub
+
+        ' ---------------------------------------------------------------- the part
+
+        Private Shared Function Build(root As Object, spec As ScrewSpec, openEditor As Boolean) As Object
+            Dim z = spec.Size
+            Dim part = root.CreateEmptyPartEx(spec.PartName, False, openEditor)
+            Dim xy = Plane(part, "XY")
+            Dim zx = Plane(part, "ZX")
+            Dim yAxis = Axis(part, "Y")
+
+            ' 1. body: half section revolved about the Y axis (head up, from y = 0 to k; shank down to -L)
+            Dim r = z.D / 2, rk = z.Dk / 2
+            Dim c = Math.Round(0.6 * z.P, 3)                    ' chamfer at the tip, down to about the thread root
+            Dim e = Math.Round(0.06 * z.Dk, 3)                  ' edge of the head
+            Dim pts As New List(Of Double()) From {
+                New Double() {0, -spec.Length}, New Double() {r - c, -spec.Length}, New Double() {r, -spec.Length + c},
+                New Double() {r, 0}, New Double() {rk, 0}, New Double() {rk, z.K - e}, New Double() {rk - e, z.K},
+                New Double() {0, z.K}}
+            Dim sk = part.Sketches.AddSketch(Nothing, xy, "Body profile")
+            Polygon(sk, pts)
+            Dim expect = RevolvedVolume(pts)
+            Dim body As Object = Nothing
+            For Each angle In New Object() {360.0, 2 * Math.PI}
+                Try
+                    body = part.Features.AddRevolvedBoss(sk, Nothing, yAxis, angle, "Body")
+                    Dim v = Volume(part)
+                    Plugin.Log(String.Format(Globalization.CultureInfo.InvariantCulture, "Revolve {0}: volume {1:0.00000}, expected {2:0.00000} cm³, error={3}", angle, v, expect, body.HasError))
+                    If Not body.HasError AndAlso v > expect * 0.9 AndAlso v < expect * 1.1 Then Exit For
+                    body.Delete()
+                Catch ex As Exception
+                    Plugin.Log("Revolve with " & angle.ToString() & ": " & ex.Message)
+                End Try
+                body = Nothing
+            Next
+            If body Is Nothing Then Throw New InvalidOperationException("The body could not be revolved.")
+
+            ' 2. hexagon socket: cut from the top of the head, as deep as t (mid plane, so the side does not matter)
+            Dim top = part.DesignPlanes.CreateAtOffsetToPlane(Nothing, zx, z.K * U, "Head top")
+            Dim sk2 = part.Sketches.AddSketch(Nothing, top, "Socket")
+            Dim rs = z.S / Math.Sqrt(3)                         ' corner radius of the hexagon
+            Dim hex As New List(Of Double())
+            For i = 0 To 5
+                Dim a = Math.PI / 6 + i * Math.PI / 3
+                hex.Add(New Double() {rs * Math.Cos(a), rs * Math.Sin(a)})
+            Next
+            Polygon(sk2, hex)
+            Dim cgBefore = CgY(part)
+            Dim sock = part.Features.AddExtrudedCutout(sk2, 2 * z.T * U, AD_MID_PLANE, Nothing, Nothing, 0.0, AD_ALONG_NORMAL,
+                                                       Nothing, Nothing, False, 0.0, False, "Hexagon socket", "", "")
+            ' removing from the head moves the centre of gravity down - if it went up, the plane was on the other side
+            If CgY(part) > cgBefore Then
+                sock.Delete() : top.Delete()
+                top = part.DesignPlanes.CreateAtOffsetToPlane(Nothing, zx, -z.K * U, "Head top")
+                sk2 = part.Sketches.AddSketch(Nothing, top, "Socket")
+                Polygon(sk2, hex)
+                part.Features.AddExtrudedCutout(sk2, 2 * z.T * U, AD_MID_PLANE, Nothing, Nothing, 0.0, AD_ALONG_NORMAL,
+                                                Nothing, Nothing, False, 0.0, False, "Hexagon socket", "", "")
+                Plugin.Log("Socket: plane offset the other way")
+            End If
+
+            ' 3. thread: ISO 68-1 profile cut along a helix from the tip towards the head
+            If spec.Modelled Then Thread(part, xy, yAxis, spec)
+
+            Finish(root, part, spec)
+            Return part
+        End Function
+
+        Private Shared Sub Thread(part As Object, xy As Object, yAxis As Object, spec As ScrewSpec)
+            Dim z = spec.Size
+            Dim p = z.P, r = z.D / 2
+            Dim h3 = 0.61343 * p                                 ' depth of the external thread
+            Dim rRoot = r - h3, rOut = r + 0.15 * p
+            Dim tan30 = Math.Tan(Math.PI / 6)
+            Dim wRoot = 0.875 * p - 2 * tan30 * h3               ' groove width at the root (about P/6)
+            Dim wOut = 0.875 * p + 2 * tan30 * 0.15 * p          ' and outside the screw (still less than P)
+            Dim y0 = -spec.Length - 0.5 * p                      ' starts just below the tip
+            Dim prof As New List(Of Double()) From {
+                New Double() {rRoot, y0 - wRoot / 2}, New Double() {rOut, y0 - wOut / 2},
+                New Double() {rOut, y0 + wOut / 2}, New Double() {rRoot, y0 + wRoot / 2}}
+            Dim height = (spec.ThreadLength + p) * U
+            Dim turns = height / (p * U)
+            ' material the groove takes away: area inside the screw x path length (to see the cut really happened)
+            Dim area = (0.875 * p + wRoot) / 2 * h3
+            Dim expect = area * 2 * Math.PI * (r - h3 / 2) * (spec.ThreadLength / p) * U * U * U
+            Dim cfg = KochTools.Settings.Load()
+
+            For Each combo In New Boolean()() {New Boolean() {True, False}, New Boolean() {True, True}, New Boolean() {False, False}, New Boolean() {False, True}}
+                Dim sk = part.Sketches.AddSketch(Nothing, xy, "Thread profile")
+                Polygon(sk, prof)
+                Dim before = Volume(part)
+                Dim f As Object = Nothing
+                Try
+                    f = part.Features.AddHelicalCutout(sk, combo(0), yAxis, AD_HEIGHT_PITCH, cfg.HelixClockwise, combo(1),
+                                                       height, p * U, turns, AD_CONSTANT, 1.0, p * U, 0.0,
+                                                       AD_NATURAL, 0.0, 0.0, AD_NATURAL, 0.0, 0.0,
+                                                       "Thread " & z.Name & "x" & p.ToString(Globalization.CultureInfo.InvariantCulture),
+                                                       "", "", "", "", "", "", "", "", "")
+                    Dim removed = before - Volume(part)
+                    Plugin.Log(String.Format(Globalization.CultureInfo.InvariantCulture,
+                               "Thread parallel={0} reverse={1} clockwise={2}: removed {3:0.00000} (expected {4:0.00000} cm³), error={5}",
+                               combo(0), combo(1), cfg.HelixClockwise, removed, expect, f.HasError))
+                    If Not f.HasError AndAlso removed > expect * 0.6 Then Return
+                    f.Delete()
+                Catch ex As Exception
+                    Plugin.Log("Thread parallel=" & combo(0) & " reverse=" & combo(1) & ": " & ex.Message)
+                    Try
+                        If f IsNot Nothing Then f.Delete()
+                    Catch
+                    End Try
+                End Try
+                Try
+                    sk.Delete()
+                Catch
+                End Try
+            Next
+            Throw New InvalidOperationException("The thread could not be cut.")
+        End Sub
+
+        ''' <summary>Material, colour and properties.</summary>
+        Private Shared Sub Finish(root As Object, part As Object, spec As ScrewSpec)
+            Dim rgb As Integer(), refl As Integer, want As String()
+            Select Case spec.Finish
+                Case ScrewFinish.StainlessA2, ScrewFinish.StainlessA4
+                    rgb = {178, 180, 184} : refl = 70 : want = {"stainless", "steel"}
+                Case ScrewFinish.Zinc88
+                    rgb = {196, 202, 210} : refl = 75 : want = {"steel, mild", "mild steel", "steel"}
+                Case Else
+                    rgb = {36, 36, 38} : refl = 25 : want = {"alloy steel", "steel, alloy", "steel"}
+            End Select
+            Try
+                part.Color = rgb(0) Or (rgb(1) << 8) Or (rgb(2) << 16)
+                part.Reflectivity = refl
+            Catch ex As Exception
+                Plugin.Log("Colour: " & ex.Message)
+            End Try
+            Try
+                Dim props = part.DesignProperties
+                props.Description = "Socket head cap screw ISO 4762 " & spec.Designation & " " & ScrewSpec.FinishNames(spec.Finish)
+                props.Number = spec.Designation
+                Dim names As New List(Of String)
+                For Each m In root.Materials
+                    names.Add(CStr(m.Name))
+                Next
+                Dim pick = ""
+                For Each w In want
+                    pick = names.Find(Function(n) n.ToLowerInvariant().Contains(w))
+                    If pick IsNot Nothing Then Exit For
+                Next
+                If Not String.IsNullOrEmpty(pick) Then
+                    props.Material = pick
+                    Plugin.Log("Material: " & pick)
+                Else
+                    Plugin.Log("No steel among the " & names.Count & " materials: " & String.Join("; ", names.GetRange(0, Math.Min(40, names.Count))))
+                End If
+            Catch ex As Exception
+                Plugin.Log("Material: " & ex.Message)
+            End Try
+        End Sub
+
+        ' ---------------------------------------------------------------- helpers
+
+        Private Shared Function Plane(part As Object, key As String) As Object
+            For Each p In part.DesignPlanes
+                Dim n = CStr(p.Name).ToUpperInvariant().Replace("-", "").Replace(" ", "")
+                If n.StartsWith(key & "PLANE") OrElse n = key Then Return p
+            Next
+            Throw New InvalidOperationException("The " & key & " plane was not found.")
+        End Function
+
+        Private Shared Function Axis(part As Object, key As String) As Object
+            For Each a In part.DesignAxes
+                Dim n = CStr(a.Name).ToUpperInvariant().Replace("-", "").Replace(" ", "")
+                If n.StartsWith(key & "AXIS") OrElse n = key Then Return a
+            Next
+            Throw New InvalidOperationException("The " & key & " axis was not found.")
+        End Function
+
+        ''' <summary>A closed polygon in sketch coordinates (mm).</summary>
+        Private Shared Sub Polygon(sk As Object, pts As List(Of Double()))
+            sk.BeginChange()
+            Try
+                For i = 0 To pts.Count - 1
+                    Dim a = pts(i), b = pts((i + 1) Mod pts.Count)
+                    sk.Figures.AddLine(a(0) * U, a(1) * U, b(0) * U, b(1) * U)
+                Next
+            Finally
+                sk.EndChange()
+            End Try
+        End Sub
+
+        ''' <summary>Pappus: volume (cm³) of the polygon (r, y in mm) turned about the Y axis.</summary>
+        Private Shared Function RevolvedVolume(pts As List(Of Double())) As Double
+            Dim v = 0.0
+            For i = 0 To pts.Count - 1
+                Dim a = pts(i), b = pts((i + 1) Mod pts.Count)
+                v += (a(0) * a(0) + a(0) * b(0) + b(0) * b(0)) * (b(1) - a(1))
+            Next
+            Return Math.Abs(v) * Math.PI / 3 * U * U * U
+        End Function
+
+        Private Shared Function Volume(part As Object) As Double
+            Return CDbl(part.PhysicalProperties(AD_HIGH).Volume)
+        End Function
+
+        Private Shared Function CgY(part As Object) As Double
+            Dim x = 0.0, y = 0.0, zz = 0.0
+            part.PhysicalProperties(AD_HIGH).GetCenterOfGravity(x, y, zz)
+            Return y
+        End Function
+    End Class
+
+End Namespace

@@ -1,0 +1,10 @@
+<AlibreDesignAddOn specificationVersion="2" friendlyName="KOCH Tools">
+  <Author name="KOCH Engineering – Henrik J. Koch, Denmark" link="https://www.linkedin.com/in/henrikjkoch/"/>
+  <Copyright>(c) 2026 KOCH Engineering</Copyright>
+  <DLL type="Managed" loadedWhen="Startup" location="KochTools.dll"/>
+  <Icon location="KochTools.ico"/>
+  <Menu text="KOCH Tools"/>
+  <Description>Developed by KOCH Engineering (Henrik J. Koch, Denmark). Built with Claude (Anthropic). Small tools for Alibre Design: a screw generator with modelled thread and a colour palette helper.</Description>
+  <Workspace type="Always"/>
+  <Property name="Identifier" value="{41DD7C73-08B8-4954-B652-71D0143C6AEF}"/>
+</AlibreDesignAddOn>
