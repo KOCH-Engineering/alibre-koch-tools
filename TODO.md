@@ -17,3 +17,11 @@
 - A silent install (/S) while Alibre runs used to wait a minute without showing anything. KOCH Tools now waits 10 s
   and then always shows "Alibre Design is running … Retry". Do the same in 3Dconnexion Keys, Export Parts and
   Send to Slicer at their next release.
+
+## Idea: cut-outs for screws and nuts in printed parts (Henrik 2026-12-22)
+- A tool that cuts the matching holes and pockets into a part: through hole, hole for self-cutting thread,
+  counterbore for the head, hex and square nut pockets (also as a slot from the side) - with clearance for 3D printing.
+- Prusa's own M3 values as a start (measured on Prusa parts, Prusa forum): through hole 3.286, hole for self-cutting
+  thread 2.791, square nut pocket 5.600 x 2.150, hex nut pocket 5.456 across flats.
+- Nuts measured by Henrik (Prusa M3nS): 5.4 x 5.4 x 1.7 - within DIN 562 (max 5.5 x 1.8). Parts stay at the nominal
+  (max) size; the pocket adds the clearance.
