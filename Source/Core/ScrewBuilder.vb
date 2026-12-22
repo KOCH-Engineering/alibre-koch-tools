@@ -282,7 +282,7 @@ Namespace KochTools
             Plugin.Log(String.Format(Globalization.CultureInfo.InvariantCulture, "Nut body: volume {0:0.00000}, expected {1:0.00000} cm³, error={2}",
                                      Volume(part), expect, body.HasError))
             ' ISO 4032: the corners are turned off at 30° on both faces, and the hole is countersunk (90°) on both faces
-            If spec.Head = HeadType.HexNut Then
+            If spec.Head = HeadType.HexNut OrElse spec.Head = HeadType.ThinHexNut Then
                 Dim rw = 0.95 * sAf / 2                          ' the chamfer circle on the face
                 Dim rc = sAf / Math.Sqrt(3) + 0.2                ' a little beyond the corners
                 Dim drop = (rc - rw) * Math.Tan(Math.PI / 6)

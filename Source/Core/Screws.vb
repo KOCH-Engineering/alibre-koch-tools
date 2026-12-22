@@ -30,6 +30,7 @@ Namespace KochTools
         Button = 2         ' ISO 7380-1
         HexNut = 3         ' ISO 4032
         SquareNut = 4      ' DIN 562 (thin square nut)
+        ThinHexNut = 5     ' ISO 4035 (thin hex nut - Prusa's M3n)
     End Enum
 
     Public Enum ScrewFinish
@@ -59,7 +60,7 @@ Namespace KochTools
 
         Public ReadOnly Property IsNut As Boolean
             Get
-                Return Head = HeadType.HexNut OrElse Head = HeadType.SquareNut
+                Return Head = HeadType.HexNut OrElse Head = HeadType.SquareNut OrElse Head = HeadType.ThinHexNut
             End Get
         End Property
 
@@ -128,11 +129,11 @@ Namespace KochTools
             New ScrewSize("M16", 16, 2, 24, 16, 14, 8, 44),
             New ScrewSize("M20", 20, 2.5, 30, 20, 17, 10, 52)}
 
-        Public Shared ReadOnly Standards As String() = {"ISO 4762", "ISO 10642", "ISO 7380", "ISO 4032", "DIN 562"}
-        Public Shared ReadOnly HeadNames As String() = {"Socket head cap", "Countersunk", "Button head", "Hex nut", "Square nut"}
+        Public Shared ReadOnly Standards As String() = {"ISO 4762", "ISO 10642", "ISO 7380", "ISO 4032", "DIN 562", "ISO 4035"}
+        Public Shared ReadOnly HeadNames As String() = {"Socket head cap", "Countersunk", "Button head", "Hex nut", "Square nut", "Thin hex nut"}
         ''' <summary>"screw" or "" - the name of the kind already says nut.</summary>
         Public Shared Function Noun(h As HeadType) As String
-            Return If(h = HeadType.HexNut OrElse h = HeadType.SquareNut, "", " screw")
+            Return If(h = HeadType.HexNut OrElse h = HeadType.SquareNut OrElse h = HeadType.ThinHexNut, "", " screw")
         End Function
 
         Public Shared Function Standard(h As HeadType) As String
@@ -157,6 +158,10 @@ Namespace KochTools
             {"M2", {4, 1.2}}, {"M2.5", {5, 1.6}}, {"M3", {5.5, 1.8}}, {"M4", {7, 2.2}}, {"M5", {8, 2.7}}, {"M6", {10, 3.2}},
             {"M8", {13, 4}}}
 
+        Private Shared ReadOnly ThinHexNut As New Dictionary(Of String, Double()) From {
+            {"M2", {4, 1.2}}, {"M2.5", {5, 1.6}}, {"M3", {5.5, 1.8}}, {"M4", {7, 2.2}}, {"M5", {8, 2.7}}, {"M6", {10, 3.2}},
+            {"M8", {13, 4}}, {"M10", {16, 5}}, {"M12", {18, 6}}, {"M16", {24, 8}}, {"M20", {30, 10}}}
+
         ''' <summary>{dk, k, s, t} for the head, or Nothing when the standard has no such size.
         ''' For nuts: {s, m, s, 0} - width across flats and height.</summary>
         Public Shared Function HeadDims(h As HeadType, size As ScrewSize) As Double()
@@ -166,6 +171,7 @@ Namespace KochTools
                 Case HeadType.Button : If ButtonHead.TryGetValue(size.Name, v) Then Return v
                 Case HeadType.HexNut : If HexNut.TryGetValue(size.Name, v) Then Return {v(0), v(1), v(0), 0}
                 Case HeadType.SquareNut : If SquareNut.TryGetValue(size.Name, v) Then Return {v(0), v(1), v(0), 0}
+                Case HeadType.ThinHexNut : If ThinHexNut.TryGetValue(size.Name, v) Then Return {v(0), v(1), v(0), 0}
                 Case Else : Return {size.Dk, size.K, size.S, size.T}
             End Select
             Return Nothing

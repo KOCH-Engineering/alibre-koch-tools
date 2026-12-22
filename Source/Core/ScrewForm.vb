@@ -41,7 +41,7 @@ Namespace KochTools
             StartPosition = FormStartPosition.CenterParent
             BackColor = Color.White
             Font = Ui.F(9)
-            Dim w = Ui.Px(600), x = Ui.Px(16), lw = Ui.Px(110)
+            Dim w = Ui.Px(712), x = Ui.Px(16), lw = Ui.Px(110)
             _head = CType(Math.Max(0, Math.Min(_settings.LastHead, Screws.Standards.Length - 1)), HeadType)
 
             Dim y = Ui.Px(14)
@@ -152,10 +152,10 @@ Namespace KochTools
             Using metal As New SolidBrush(Color.FromArgb(120, 126, 136)), dark As New SolidBrush(Color.FromArgb(70, 74, 82)),
                   hole As New SolidBrush(If(chosen, Color.FromArgb(255, 246, 235), Color.FromArgb(246, 247, 249)))
                 Dim kind = CType(idx, HeadType)
-                If kind = HeadType.HexNut OrElse kind = HeadType.SquareNut Then
+                If kind = HeadType.HexNut OrElse kind = HeadType.SquareNut OrElse kind = HeadType.ThinHexNut Then
                     ' nut seen from the front
                     Dim cxN = w / 2.0F, cyN = h * 0.3F, rN = h * 0.22F
-                    If kind = HeadType.HexNut Then
+                    If kind <> HeadType.SquareNut Then
                         Dim pts(5) As PointF
                         For i = 0 To 5
                             Dim a = i * Math.PI / 3
