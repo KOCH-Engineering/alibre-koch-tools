@@ -102,7 +102,10 @@ Namespace KochTools
                         If part Is Nothing Then part = Build(root, spec, True)
                         busy.Bring()
                         SaveTo(part, file, spec.PartName)
-                        If isAssembly Then part.Close(False)
+                        If isAssembly Then
+                            busy.WaitForGone = spec.PartName & " - "     ' its window title: "M3x25 ISO 4762 A2 - Alibre Design ..."
+                            part.Close(False)
+                        End If
                     End If
                     If IO.File.Exists(file) Then Remember(file)
                     Plugin.Log("Screw " & spec.PartName & " made in " & sw.ElapsedMilliseconds & " ms and saved")

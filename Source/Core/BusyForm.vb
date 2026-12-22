@@ -36,6 +36,29 @@ Namespace KochTools
         <DllImport("user32.dll")> Private Shared Function IsIconic(hWnd As IntPtr) As Boolean
         End Function
 
+        Private Delegate Function EnumProc(h As IntPtr, l As IntPtr) As Boolean
+        <DllImport("user32.dll")> Private Shared Function EnumWindows(cb As EnumProc, l As IntPtr) As Boolean
+        End Function
+        <DllImport("user32.dll")> Private Shared Function GetWindowThreadProcessId(h As IntPtr, ByRef pid As Integer) As Integer
+        End Function
+
+        ''' <summary>How many visible windows of Alibre (this process) have a title starting with this text.</summary>
+        Private Shared Function WindowsOf(prefix As String) As Integer
+            If String.IsNullOrEmpty(prefix) Then Return 0
+            Dim mine = Diagnostics.Process.GetCurrentProcess().Id, n = 0
+            EnumWindows(Function(h, l)
+                            Dim pid = 0
+                            GetWindowThreadProcessId(h, pid)
+                            If pid = mine AndAlso IsWindowVisible(h) AndAlso TitleOf(h).StartsWith(prefix, StringComparison.OrdinalIgnoreCase) Then n += 1
+                            Return True
+                        End Function, IntPtr.Zero)
+            Return n
+        End Function
+
+        ''' <summary>Set before Dispose: the window stays until Alibre no longer shows a window with this title
+        ''' (the part's window closes in Alibre a few seconds after the add-on has asked for it).</summary>
+        Public Property WaitForGone As String = ""
+
         Private Shared Function TitleOf(h As IntPtr) As String
             Dim sb As New System.Text.StringBuilder(256)
             GetWindowText(h, sb, 256)
@@ -98,19 +121,21 @@ Namespace KochTools
                                       ' once a second: how the window is (to find out why it is not seen - remove when solved)
                                       If ticks Mod 10 = 0 Then
                                           Try
-                                              Plugin.Log(String.Format("Wait window {0:0.0} s: visible={1} minimized={2} at {3} in front: '{4}' done={5}",
-                                                         ticks / 10.0, IsWindowVisible(f.Handle), IsIconic(f.Handle), f.Bounds, TitleOf(GetForegroundWindow()), _done))
+                                              Plugin.Log(String.Format("Wait window {0:0.0} s: visible={1} minimized={2} at {3} in front: '{4}' done={5} part windows={6}",
+                                                         ticks / 10.0, IsWindowVisible(f.Handle), IsIconic(f.Handle), f.Bounds, TitleOf(GetForegroundWindow()), _done, WindowsOf(WaitForGone)))
                                           Catch
                                           End Try
                                       End If
                                       ticks += 1
                                       If ticks Mod 3 <> 0 Then Return
                                       If Not _done Then Return
+                                      ' done when Alibre's window answers at once AND the part's own window has gone
                                       Dim r As IntPtr
                                       Dim ok = _owner = IntPtr.Zero OrElse
                                                SendMessageTimeout(_owner, 0, IntPtr.Zero, IntPtr.Zero, 2, 150, r) <> IntPtr.Zero
+                                      If ok AndAlso WindowsOf(WaitForGone) > 0 Then ok = False
                                       _answers = If(ok, _answers + 1, 0)
-                                      If _answers >= 3 OrElse (DateTime.Now - _doneAt).TotalSeconds > 30 Then
+                                      If _answers >= 5 OrElse (DateTime.Now - _doneAt).TotalSeconds > 30 Then
                                           keep.Stop()
                                           GiveBack()
                                           f.Close()
