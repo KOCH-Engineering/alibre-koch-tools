@@ -8,7 +8,8 @@
 ' apart, adds it as a new custom scheme and makes it the current one. The user's own schemes are not touched.
 '
 ' Colours: Okabe & Ito's palette (made for colour-blind readers). Red-green weakness: states differ by blue against
-' yellow/orange and by light against dark, never red against green. Blue-yellow weakness: by red against cyan/green.
+' yellow/orange and by light against dark, never red against green. A fully defined sketch is never black: the
+' model's edges are black, so a black sketch could not be seen (Henrik 2026-12-22) - dark blue (or white on dark). Blue-yellow weakness: by red against cyan/green.
 
 Option Strict Off
 
@@ -35,9 +36,9 @@ Namespace KochTools
                     {PREVIEW, "#56B4E9"}, {LIVE_PREVIEW, "#56B4E9"}, {INFERENCE, "#F0E442"}, {SKETCH_INFERENCE, "#F0E442"}, {HINT, "#F0E442"}}
             ElseIf redGreen Then
                 Return New Dictionary(Of Integer, String) From {
-                    {HIGHLIGHT, "#0072B2"}, {ROLLOVER, "#E69F00"}, {FULLY_DEFINED, "#1A1A1A"}, {MAGNITUDE_DEFINED, "#CC79A7"},
+                    {HIGHLIGHT, "#F0E442"}, {ROLLOVER, "#56B4E9"}, {FULLY_DEFINED, "#00447C"}, {MAGNITUDE_DEFINED, "#CC79A7"},
                     {UNDEFINED, "#D55E00"}, {PRIMITIVE, "#D55E00"}, {SKETCH, "#D55E00"}, {REFERENCE, "#7F7F7F"}, {OTHER_REFERENCE, "#7F7F7F"},
-                    {PREVIEW, "#56B4E9"}, {LIVE_PREVIEW, "#56B4E9"}, {INFERENCE, "#E69F00"}, {SKETCH_INFERENCE, "#E69F00"}, {HINT, "#E69F00"}}
+                    {PREVIEW, "#0072B2"}, {LIVE_PREVIEW, "#0072B2"}, {INFERENCE, "#E69F00"}, {SKETCH_INFERENCE, "#E69F00"}, {HINT, "#E69F00"}}
             ElseIf dark Then
                 Return New Dictionary(Of Integer, String) From {
                     {HIGHLIGHT, "#FF5A5A"}, {ROLLOVER, "#4DD9D9"}, {FULLY_DEFINED, "#F2F2F2"}, {MAGNITUDE_DEFINED, "#9BE36D"},
@@ -45,7 +46,7 @@ Namespace KochTools
                     {PREVIEW, "#4DD9D9"}, {LIVE_PREVIEW, "#4DD9D9"}, {INFERENCE, "#FF5A5A"}, {SKETCH_INFERENCE, "#FF5A5A"}, {HINT, "#FF5A5A"}}
             Else
                 Return New Dictionary(Of Integer, String) From {
-                    {HIGHLIGHT, "#C00000"}, {ROLLOVER, "#008B8B"}, {FULLY_DEFINED, "#1A1A1A"}, {MAGNITUDE_DEFINED, "#2E8B57"},
+                    {HIGHLIGHT, "#C00000"}, {ROLLOVER, "#008B8B"}, {FULLY_DEFINED, "#004D40"}, {MAGNITUDE_DEFINED, "#2E8B57"},
                     {UNDEFINED, "#D0006F"}, {PRIMITIVE, "#D0006F"}, {SKETCH, "#D0006F"}, {REFERENCE, "#7F7F7F"}, {OTHER_REFERENCE, "#7F7F7F"},
                     {PREVIEW, "#008B8B"}, {LIVE_PREVIEW, "#008B8B"}, {INFERENCE, "#C00000"}, {SKETCH_INFERENCE, "#C00000"}, {HINT, "#C00000"}}
             End If
