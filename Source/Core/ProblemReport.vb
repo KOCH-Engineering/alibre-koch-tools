@@ -124,9 +124,14 @@ Namespace KochTools
             Dim id = If(result Is Nothing, "", Regex.Match(result, """id""\s*:\s*""([0-9A-Za-z-]+)""").Groups(1).Value)
             If id <> "" AndAlso result.Contains("""ok"":true") Then
                 Hide()
-                MessageBox.Show("Thank you - your report has been sent to KOCH Engineering." & vbCrLf & vbCrLf &
-                                "Report number: " & id & vbCrLf & "A copy is in Documents\KOCH Engineering reports.",
-                                "Report a problem - " & _product, MessageBoxButtons.OK, MessageBoxIcon.Information)
+                ' on top of Alibre - without an owner the box could open behind Alibre's window, unseen
+                Using top As New Form With {.TopMost = True, .ShowInTaskbar = False, .StartPosition = FormStartPosition.CenterScreen,
+                                            .Size = New Size(1, 1), .FormBorderStyle = FormBorderStyle.None, .Opacity = 0}
+                    top.Show()
+                    MessageBox.Show(top, "Thank you - your report has been sent to KOCH Engineering." & vbCrLf & vbCrLf &
+                                    "Report number: " & id & vbCrLf & "A copy is in " & Path.GetDirectoryName(zipPath) & ".",
+                                    "Report a problem - " & _product, MessageBoxButtons.OK, MessageBoxIcon.Information)
+                End Using
                 DialogResult = DialogResult.OK
                 Close()
                 Return
