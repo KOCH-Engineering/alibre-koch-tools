@@ -44,8 +44,10 @@ Namespace KochTools
             Catch
             End Try
             _watch = New CoreWatch(installFolder, "KochTools.Core.dll", reloadIt, AddressOf Log)
-            ' (switched off 2026-12-22 20:12: Alibre's Dark Mode is more than its palette - with our copy the ribbon kept
-            '  its light background and the menu texts became white. DarkPalette stays in the code for a later, tested try.)
+            ' Dark Mode Deuteranopia / Protanopia / Tritanopia in Alibre's own palette list - and chosen again at start if it
+            ' was the user's (Alibre looks for it before the add-on has added it, and ends half-way: white texts)
+            DarkPalette.Register()
+            DarkPalette.RestoreAtStart()
         End Sub
 
         Public Sub ShowAbout(owner As IWin32Window)

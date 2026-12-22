@@ -81,6 +81,25 @@ Namespace KochTools
                 Plugin.Log("Dark palette: " & ex.ToString())
             End Try
         End Sub
+
+        ''' <summary>At Alibre's start: if the user's palette (saved by Alibre when it closed) is one of these, choose it again
+        ''' now that it exists - Alibre looked for it before the add-on had added it and ended half-way (white texts on a
+        ''' light ribbon). Only in the first two minutes after Alibre started, when no design is open yet.</summary>
+        Public Shared Sub RestoreAtStart()
+            Try
+                Dim saved = Palette.Current()
+                If Not saved.StartsWith("Dark Mode ", StringComparison.OrdinalIgnoreCase) OrElse saved = "Dark Mode" Then Return
+                Dim up = DateTime.Now - Diagnostics.Process.GetCurrentProcess().StartTime
+                If up.TotalMinutes > 2 Then
+                    Plugin.Log("Dark palette: '" & saved & "' not chosen again - Alibre has run for " & CInt(up.TotalMinutes) & " min")
+                    Return
+                End If
+                Dim why = Palette.Apply(saved)
+                Plugin.Log("Dark palette: '" & saved & "' chosen again at start" & If(why = "", "", " - failed: " & why))
+            Catch ex As Exception
+                Plugin.Log("Dark palette at start: " & ex.Message)
+            End Try
+        End Sub
     End Class
 
 End Namespace
