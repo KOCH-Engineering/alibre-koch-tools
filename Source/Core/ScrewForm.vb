@@ -221,12 +221,6 @@ Namespace KochTools
                 txt = String.Format(Globalization.CultureInfo.InvariantCulture,
                     "{0}: head Ø{1} × {2}, hex {3}, pitch {4}, thread {5:0.#} mm.", s.Designation, s.Dk, s.K, s.S, z.P, s.ThreadLength)
             End If
-            Dim note = Screws.LengthNote(s)
-            If note <> "" Then
-                ' a special length is allowed (handy for 3D printing) - only said, not stopped
-                txt = note & vbCrLf & txt
-                _info.ForeColor = Color.FromArgb(&HB4, &H53, &H9)
-            End If
             txt &= vbCrLf & If(ScrewBuilder.IsCurrent(s), "Already made – the saved part is used.", "New – it is made and saved once.")
             _info.Text = txt
         End Sub

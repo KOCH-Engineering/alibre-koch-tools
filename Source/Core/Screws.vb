@@ -183,8 +183,7 @@ Namespace KochTools
             {"7380 M3", {4, 12}}, {"7380 M4", {6, 16}}, {"7380 M5", {8, 20}}, {"7380 M6", {10, 30}}, {"7380 M8", {12, 40}},
             {"7380 M10", {16, 40}}, {"7380 M12", {20, 50}}, {"7380 M16", {30, 60}}}
 
-        ''' <summary>"" for a length the standard lists, else a short note - the screw can still be made
-        ''' (a special length is handy for 3D printing).</summary>
+        ''' <summary>"" for a length the standard lists, else why not, with the nearest standard lengths.</summary>
         Public Shared Function LengthNote(spec As ScrewSpec) As String
             If spec.IsNut OrElse spec.Length <= 0 Then Return ""
             Dim key = Standard(spec.Head).Replace("ISO ", "") & " " & spec.Size.Name
@@ -201,7 +200,7 @@ Namespace KochTools
             Dim txt = "Not a standard length for " & spec.Size.Name & " " & Standard(spec.Head)
             If rg IsNot Nothing Then txt &= " (usually " & rg(0).ToString(CultureInfo.InvariantCulture) & "–" & rg(1).ToString(CultureInfo.InvariantCulture) & " mm)"
             If near.Count > 0 Then txt &= "; nearest: " & String.Join(" or ", near) & " mm"
-            Return txt & " – it can be made anyway."
+            Return txt & "."
         End Function
 
         ''' <summary>"" when the screw can be made, else why not.</summary>
@@ -210,6 +209,8 @@ Namespace KochTools
             If spec.IsNut Then Return ""
             If spec.Length <= 0 Then Return "Write the size with its length, like " & spec.Size.Name & "x20."
             Dim shank = If(spec.Head = HeadType.Countersunk, spec.Length - spec.K, spec.Length)
+            Dim note = LengthNote(spec)
+            If note <> "" Then Return note
             If shank < spec.Size.D Then Return "A length of " & spec.Length.ToString(CultureInfo.InvariantCulture) & " mm is too short for " & spec.Size.Name & " " & Standard(spec.Head) & "."
             Return ""
         End Function
