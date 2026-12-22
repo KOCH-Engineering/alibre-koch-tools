@@ -45,10 +45,10 @@ Namespace KochTools
             Try
                 If Not IO.File.Exists(file) Then
                     Directory.CreateDirectory(Path.GetDirectoryName(file))
-                    ' in an assembly the part is made out of sight, saved and closed - and then inserted
-                    Dim part = Build(root, spec, Not isAssembly)
-                    Dim folder As Object = Path.GetDirectoryName(file)
-                    part.SaveAs(folder, spec.PartName)
+                    ' always made in its own window (Alibre's helical cut fails without one), saved -
+                    ' and in an assembly closed again and then inserted
+                    Dim part = Build(root, spec, True)
+                    SaveTo(part, file, spec.PartName)
                     Plugin.Log("Screw " & spec.PartName & " made in " & sw.ElapsedMilliseconds & " ms and saved")
                     If isAssembly Then part.Close(False)
                     If Not isAssembly Then Return
@@ -78,6 +78,23 @@ Namespace KochTools
             Finally
                 Cursor.Current = Cursors.Default
             End Try
+        End Sub
+
+        ''' <summary>Saves the new part as a file. With the Alibre Vault in use, SaveAs into a Windows folder is refused
+        ''' ("use SaveAll to transition") - then SaveAll into the folder does it.</summary>
+        Private Shared Sub SaveTo(part As Object, file As String, name As String)
+            Dim folder = Path.GetDirectoryName(file)
+            Try
+                Dim dest As Object = folder
+                part.SaveAs(dest, name)
+            Catch ex As Exception
+                Plugin.Log("SaveAs: " & ex.Message & " - trying SaveAll")
+                part.SaveAll(folder)
+            End Try
+            If Not IO.File.Exists(file) Then
+                Dim made = Directory.GetFiles(folder, name & "*.AD_PRT")
+                Plugin.Log("Saved, but not as " & Path.GetFileName(file) & " - in the folder: " & String.Join(", ", Array.ConvertAll(made, Function(f) Path.GetFileName(f))))
+            End If
         End Sub
 
         ' ---------------------------------------------------------------- the part
@@ -178,43 +195,64 @@ Namespace KochTools
             Dim expect = area * 2 * Math.PI * (r - h3 / 2) * (spec.ThreadLength / p) * U * U * U
             Dim cfg = KochTools.Settings.Load()
 
-            For Each combo In New Boolean()() {New Boolean() {True, False}, New Boolean() {True, True}, New Boolean() {False, False}, New Boolean() {False, True}}
-                Dim sk = part.Sketches.AddSketch(Nothing, xy, "Thread profile")
-                Polygon(sk, prof)
-                ' the helix turns about a reference line in the profile's own sketch (as in Alibre's Helical Cut)
-                Dim axisLine As Object = Nothing
-                sk.BeginChange()
-                Try
-                    axisLine = sk.Figures.AddLine(0.0, (y0 - p) * U, 0.0, (y0 + spec.ThreadLength + 2 * p) * U)
-                    axisLine.IsReference = True
-                Finally
-                    sk.EndChange()
-                End Try
-                Dim before = Volume(part)
-                Dim f As Object = Nothing
-                Try
-                    f = part.Features.AddHelicalCutout(sk, combo(0), axisLine, AD_HEIGHT_PITCH, cfg.HelixClockwise, combo(1),
-                                                       height, p * U, turns, AD_CONSTANT, 1.0, p * U, 0.0,
-                                                       AD_NATURAL, 0.0, 0.0, AD_NATURAL, 0.0, 0.0,
-                                                       "Thread " & z.Name & "x" & p.ToString(Globalization.CultureInfo.InvariantCulture),
-                                                       "", "", "", "", "", "", "", "", "")
-                    Dim removed = before - Volume(part)
-                    Plugin.Log(String.Format(Globalization.CultureInfo.InvariantCulture,
-                               "Thread parallel={0} reverse={1} clockwise={2}: removed {3:0.00000} (expected {4:0.00000} cm³), error={5}",
-                               combo(0), combo(1), cfg.HelixClockwise, removed, expect, f.HasError))
-                    If Not f.HasError AndAlso removed > expect * 0.6 Then Return
-                    f.Delete()
-                Catch ex As Exception
-                    Plugin.Log("Thread parallel=" & combo(0) & " reverse=" & combo(1) & ": " & ex.Message)
-                    Try
-                        If f IsNot Nothing Then f.Delete()
-                    Catch
-                    End Try
-                End Try
-                Try
-                    sk.Delete()
-                Catch
-                End Try
+            ' Alibre's API documents little about this call, so a few ways are tried and each one is logged:
+            ' axis = a reference line in the profile sketch or the part's Y axis; optional values given or left empty
+            Dim name = "Thread " & z.Name & "x" & p.ToString(Globalization.CultureInfo.InvariantCulture)
+            Dim stackLogged = False
+            For Each axisMode In {0, 1}
+                For Each empty In {False, True}
+                    For Each parallel In {True, False}
+                        For Each reverse In {False, True}
+                            Dim sk = part.Sketches.AddSketch(Nothing, xy, "Thread profile")
+                            Polygon(sk, prof)
+                            Dim axisObj As Object = yAxis
+                            If axisMode = 0 Then
+                                sk.BeginChange()
+                                Try
+                                    axisObj = sk.Figures.AddLine(0.0, (y0 - p) * U, 0.0, (y0 + spec.ThreadLength + 2 * p) * U)
+                                    axisObj.IsReference = True
+                                Finally
+                                    sk.EndChange()
+                                End Try
+                            End If
+                            Dim before = Volume(part)
+                            Dim f As Object = Nothing
+                            Dim what = String.Format("axis={0} empty={1} parallel={2} reverse={3} clockwise={4}",
+                                                     If(axisMode = 0, "sketch line", "Y axis"), empty, parallel, reverse, cfg.HelixClockwise)
+                            Try
+                                If empty Then
+                                    f = part.Features.AddHelicalCutout(sk, parallel, axisObj, AD_HEIGHT_PITCH, cfg.HelixClockwise, reverse,
+                                                                       height, p * U, turns, AD_CONSTANT, Nothing, Nothing, Nothing,
+                                                                       AD_NATURAL, Nothing, Nothing, AD_NATURAL, Nothing, Nothing,
+                                                                       name, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing)
+                                Else
+                                    f = part.Features.AddHelicalCutout(sk, parallel, axisObj, AD_HEIGHT_PITCH, cfg.HelixClockwise, reverse,
+                                                                       height, p * U, turns, AD_CONSTANT, 1.0, p * U, 0.0,
+                                                                       AD_NATURAL, 0.0, 0.0, AD_NATURAL, 0.0, 0.0,
+                                                                       name, "", "", "", "", "", "", "", "", "")
+                                End If
+                                Dim removed = before - Volume(part)
+                                Plugin.Log(String.Format(Globalization.CultureInfo.InvariantCulture,
+                                           "Thread {0}: removed {1:0.00000} (expected {2:0.00000} cm³), error={3}", what, removed, expect, f.HasError))
+                                If Not f.HasError AndAlso removed > expect * 0.6 Then Return
+                                f.Delete()
+                            Catch ex As Exception
+                                Dim msg = If(stackLogged, ex.Message, ex.ToString())
+                                If ex.InnerException IsNot Nothing Then msg &= " | inner: " & ex.InnerException.ToString()
+                                Plugin.Log("Thread " & what & ": " & If(msg.Length > 1500, msg.Substring(0, 1500), msg))
+                                stackLogged = True
+                                Try
+                                    If f IsNot Nothing Then f.Delete()
+                                Catch
+                                End Try
+                            End Try
+                            Try
+                                sk.Delete()
+                            Catch
+                            End Try
+                        Next
+                    Next
+                Next
             Next
             Throw New InvalidOperationException("The thread could not be cut.")
         End Sub
