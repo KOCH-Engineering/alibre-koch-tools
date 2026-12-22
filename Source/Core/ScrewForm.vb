@@ -126,7 +126,7 @@ Namespace KochTools
             Dim z = s.Size
             Dim txt = String.Format(Globalization.CultureInfo.InvariantCulture,
                 "{0}: head Ø{1} × {2}, hex {3}, pitch {4}, thread {5:0.#} mm.", s.Designation, z.Dk, z.K, z.S, z.P, s.ThreadLength)
-            txt &= vbCrLf & If(IO.File.Exists(ScrewBuilder.FileFor(s)), "Already made – the saved part is used.", "New – it is made and saved once.")
+            txt &= vbCrLf & If(ScrewBuilder.IsCurrent(s), "Already made – the saved part is used.", "New – it is made and saved once.")
             _info.Text = txt
         End Sub
 

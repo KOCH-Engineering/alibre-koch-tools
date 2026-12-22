@@ -29,6 +29,42 @@ Namespace KochTools
         ''' <summary>Clockwise = True gives a right-hand thread here (False made a left-hand one - seen in Alibre 29).</summary>
         Private Const RightHand As Boolean = True
 
+        ''' <summary>Raised when the way screws are built changes (2 = right-hand thread). A saved screw from an older
+        ''' build is made again by itself, instead of being used.</summary>
+        Public Const Generation As Integer = 2
+
+        Private Shared Function IndexFile() As String
+            Return Path.Combine(Settings.Load().ScrewFolder, "koch-tools-screws.ini")
+        End Function
+
+        ''' <summary>True when the saved screw exists and was made by this build.</summary>
+        Public Shared Function IsCurrent(spec As ScrewSpec) As Boolean
+            Dim file = FileFor(spec)
+            If Not IO.File.Exists(file) Then Return False
+            Try
+                Dim key = Path.GetFileName(file) & "="
+                For Each l In IO.File.ReadAllLines(IndexFile())
+                    If l.StartsWith(key, StringComparison.OrdinalIgnoreCase) Then Return l.Substring(key.Length).Trim() = Generation.ToString()
+                Next
+            Catch
+            End Try
+            Return False
+        End Function
+
+        Private Shared Sub Remember(file As String)
+            Try
+                Dim idx = IndexFile()
+                Dim key = Path.GetFileName(file) & "="
+                Dim lines As New List(Of String)
+                If IO.File.Exists(idx) Then lines.AddRange(IO.File.ReadAllLines(idx))
+                lines.RemoveAll(Function(l) l.StartsWith(key, StringComparison.OrdinalIgnoreCase))
+                lines.Add(key & Generation)
+                IO.File.WriteAllLines(idx, lines)
+            Catch ex As Exception
+                Plugin.Log("Screw index: " & ex.Message)
+            End Try
+        End Sub
+
         ''' <summary>The file a screw is kept in - made once, used again every time after.</summary>
         Public Shared Function FileFor(spec As ScrewSpec) As String
             Return Path.Combine(Settings.Load().ScrewFolder, spec.PartName & ".AD_PRT")
@@ -45,12 +81,18 @@ Namespace KochTools
             Dim sw = Diagnostics.Stopwatch.StartNew()
             Cursor.Current = Cursors.WaitCursor
             Try
-                If Not IO.File.Exists(file) Then
+                If Not IsCurrent(spec) Then
                     Directory.CreateDirectory(Path.GetDirectoryName(file))
+                    If IO.File.Exists(file) Then
+                        ' made by an older build - made again (assemblies that use it keep their own copy)
+                        IO.File.Delete(file)
+                        Plugin.Log("Screw " & spec.PartName & " was made by an older build - making it again")
+                    End If
                     ' always made in its own window (Alibre's helical cut fails without one), saved -
                     ' and in an assembly closed again and then inserted
                     Dim part = Build(root, spec, True)
                     SaveTo(part, file, spec.PartName)
+                    If IO.File.Exists(file) Then Remember(file)
                     Plugin.Log("Screw " & spec.PartName & " made in " & sw.ElapsedMilliseconds & " ms and saved")
                     If isAssembly Then part.Close(False)
                     If Not isAssembly Then Return
