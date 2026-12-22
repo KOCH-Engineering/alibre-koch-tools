@@ -288,6 +288,8 @@ Namespace KochTools
                 txt = String.Format(Globalization.CultureInfo.InvariantCulture,
                     "{0}: head Ø{1} × {2}, hex {3}, pitch {4}, thread {5:0.#} mm.", s.Designation, s.Dk, s.K, s.S, z.P, s.ThreadLength)
             End If
+            Dim trade = Screws.TradeNote(s)
+            If trade <> "" Then txt &= vbCrLf & trade
             txt &= vbCrLf & If(ScrewBuilder.IsCurrent(s), "Already made – the saved part is used.", "New – it is made and saved once.")
             _info.Text = txt
         End Sub
