@@ -14,6 +14,8 @@ Namespace KochTools
         Public Property LastFinish As Integer = 0
         Public Property Modelled As Boolean = True
         Public Property LastHead As Integer = 0
+        ''' <summary>The user's own canvas colour scheme the KOCH schemes were made from.</summary>
+        Public Property UserCanvasScheme As String = ""
 
         Public Shared ReadOnly Property Folder As String
             Get
@@ -41,6 +43,7 @@ Namespace KochTools
                 If d.TryGetValue("LastScrew", v) AndAlso v <> "" Then s.LastScrew = v
                 If d.TryGetValue("LastFinish", v) Then Integer.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, s.LastFinish)
                 If d.TryGetValue("Modelled", v) Then s.Modelled = (v = "1")
+                If d.TryGetValue("UserCanvasScheme", v) Then s.UserCanvasScheme = v
                 If d.TryGetValue("LastHead", v) Then Integer.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, s.LastHead)
             Catch ex As Exception
                 Plugin.Log("Reading settings failed: " & ex.Message)
@@ -56,7 +59,8 @@ Namespace KochTools
                     "LastScrew=" & LastScrew,
                     "LastFinish=" & LastFinish.ToString(CultureInfo.InvariantCulture),
                     "Modelled=" & If(Modelled, "1", "0"),
-                    "LastHead=" & LastHead.ToString(CultureInfo.InvariantCulture)})
+                    "LastHead=" & LastHead.ToString(CultureInfo.InvariantCulture),
+                    "UserCanvasScheme=" & UserCanvasScheme})
             Catch ex As Exception
                 Plugin.Log("Saving settings failed: " & ex.Message)
             End Try

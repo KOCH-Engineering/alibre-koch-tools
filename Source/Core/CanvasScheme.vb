@@ -69,38 +69,71 @@ Namespace KochTools
             Return m.Invoke(If(m.IsStatic, Nothing, target), args)
         End Function
 
-        ''' <summary>Makes the scheme for a palette name (Deuteranopia/Protanopia/Tritanopia) and chooses it.
-        ''' Returns the scheme's name, or throws.</summary>
+        Private Shared ReadOnly Kinds As String() = {"Deuteranopia", "Protanopia", "Tritanopia"}
+        Private Const GRID = 9, BACKGROUND_TOP = 0, BACKGROUND_BOTTOM = 35
+
+        ''' <summary>Makes six schemes - KOCH Deuteranopia / Protanopia / Tritanopia, each dark and light - from the current
+        ''' scheme, and chooses the one for this palette name on the current kind of background. Returns its name.
+        ''' The variant on the other background gets a background of its own; the rest is the user's.</summary>
         Public Shared Function Make(paletteName As String) As String
-            Dim redGreen = Not paletteName.Contains("Tritanopia")
             Dim medType = FindType("com.alibre.engineering.client.ColorSchemeMediator")
             Dim csType = FindType("com.alibre.utils.ColorScheme")
             If medType Is Nothing OrElse csType Is Nothing Then Throw New InvalidOperationException("Alibre's colour schemes were not found.")
             Dim med = Activator.CreateInstance(medType, New Object() {"DESIGN_COLOR_SCHEME_KEY"})
             Dim cur = CallOn(medType, med, "getCurrentColorScheme")
             Dim curName = CStr(CallOn(medType, med, "get_CurrentColorSchemeName"))
-            Dim scheme = CallOn(csType, cur, "copy")
-            Dim bg As Color = CallOn(csType, scheme, "convertColorIntToWFCColor", CInt(CallOn(csType, scheme, "getColor", 0)))
-            Dim dark = (0.299 * bg.R + 0.587 * bg.G + 0.114 * bg.B) < 128
-            For Each kv In Colours(redGreen, dark)
-                CallOn(csType, scheme, "setColor", kv.Key, CInt(CallOn(csType, scheme, "convertWFCColorToColorInt", ColorTranslator.FromHtml(kv.Value))))
-            Next
-            Dim name = "KOCH " & If(redGreen, "red-green", "blue-yellow") & If(dark, " (dark)", " (light)")
-            ' made again: the old one goes first (only one of that name)
-            If CBool(CallOn(medType, med, "isSchemeNameInUse", name)) AndAlso Not CBool(CallOn(medType, med, "isDefaultScheme", name)) Then
-                CallOn(medType, med, "setCurrentColorScheme", name)
-                CallOn(medType, med, "removeCustomScheme")
+            ' a scheme made by the add-on is not the base: start from the user's own one
+            If curName.StartsWith("KOCH ", StringComparison.OrdinalIgnoreCase) Then
+                Dim mine = Settings.Load().UserCanvasScheme
+                If mine <> "" AndAlso CBool(CallOn(medType, med, "isSchemeNameInUse", mine)) Then cur = CallOn(medType, med, "getColorScheme", mine) : curName = mine
+            Else
+                Dim st = Settings.Load()
+                st.UserCanvasScheme = curName
+                st.Save()
             End If
-            CallOn(medType, med, "addCustomScheme", name, scheme)
-            CallOn(medType, med, "setCurrentColorScheme", name)
+            Dim toInt = Function(html As String) CInt(CallOn(csType, cur, "convertWFCColorToColorInt", ColorTranslator.FromHtml(html)))
+            Dim bg As Color = CallOn(csType, cur, "convertColorIntToWFCColor", CInt(CallOn(csType, cur, "getColor", BACKGROUND_TOP)))
+            Dim curDark = (0.299 * bg.R + 0.587 * bg.G + 0.114 * bg.B) < 128
+            Dim chosen = ""
+            For Each kind In Kinds
+                For Each dark In {False, True}
+                    Dim scheme = CallOn(csType, cur, "copy")
+                    If dark <> curDark Then
+                        ' the other kind of background: a calm one of its own
+                        CallOn(csType, scheme, "setColor", BACKGROUND_TOP, toInt(If(dark, "#3C3F44", "#E6E8EB")))
+                        CallOn(csType, scheme, "setColor", BACKGROUND_BOTTOM, toInt(If(dark, "#1C1D20", "#B4B8BE")))
+                        CallOn(csType, scheme, "setColor", GRID, toInt(If(dark, "#55595F", "#F5F6F7")))
+                    End If
+                    For Each kv In Colours(kind <> "Tritanopia", dark)
+                        CallOn(csType, scheme, "setColor", kv.Key, toInt(kv.Value))
+                    Next
+                    Dim name = "KOCH " & kind & If(dark, " (dark)", " (light)")
+                    If CBool(CallOn(medType, med, "isSchemeNameInUse", name)) AndAlso Not CBool(CallOn(medType, med, "isDefaultScheme", name)) Then
+                        CallOn(medType, med, "setCurrentColorScheme", name)
+                        CallOn(medType, med, "removeCustomScheme")
+                    End If
+                    CallOn(medType, med, "addCustomScheme", name, scheme)
+                    If paletteName.Contains(kind) AndAlso dark = curDark Then chosen = name
+                Next
+            Next
+            ' the first try's names (2026-12-22) go
+            For Each old In {"KOCH red-green (light)", "KOCH red-green (dark)", "KOCH blue-yellow (light)", "KOCH blue-yellow (dark)"}
+                If CBool(CallOn(medType, med, "isSchemeNameInUse", old)) Then
+                    CallOn(medType, med, "setCurrentColorScheme", old)
+                    CallOn(medType, med, "removeCustomScheme")
+                End If
+            Next
+            If chosen = "" Then chosen = "KOCH Deuteranopia" & If(curDark, " (dark)", " (light)")
+            CallOn(medType, med, "setCurrentColorScheme", chosen)
             CallOn(medType, med, "commitPendingChanges")
             Try
                 Dim cc = FindType("com.alibre.client.ClientContext").GetProperty("Singleton").GetValue(Nothing)
                 cc.saveUserProfile()
             Catch
             End Try
-            Plugin.Log("Canvas scheme '" & name & "' made from '" & curName & "' (background " & ColorTranslator.ToHtml(bg) & ") and chosen")
-            Return name
+            Plugin.Log("Canvas schemes KOCH Deuteranopia/Protanopia/Tritanopia (dark and light) made from '" & curName &
+                       "' (background " & ColorTranslator.ToHtml(bg) & "); chosen: " & chosen)
+            Return chosen
         End Function
     End Class
 

@@ -160,7 +160,7 @@ Namespace KochTools
                 t &= "The test points to the palette you have chosen."
             Else
                 _title.Text = "Suggestion: " & pick
-                t &= "Click Make 3D colours below for a colour scheme in the 3D view that suits your result, and choose " & pick & " (or Dark Mode " & pick & ") with the palette button in Alibre's title bar for the icons. " &
+                t &= "Click Make 3D colour schemes below for colours in the 3D view that suits your result, and choose " & pick & " (or Dark Mode " & pick & ") with the palette button in Alibre's title bar for the icons. " &
                      "Use it for a few days and see if selected faces, the edge under the mouse and sketch states are easier to tell apart." &
                      vbCrLf & vbCrLf & "You can always go back" & If(_current = "", ".", " to " & _current & ".")
             End If
@@ -173,7 +173,7 @@ Namespace KochTools
             ' (switched off 2026-12-22: setting the skin palette from here left Alibre's 3D view empty -
             '  Alibre's own palette button does more; until that is known the user chooses it there)
             If pick <> "" Then
-                _use.Text = "Make 3D colours for " & pick
+                _use.Text = "Make 3D colour schemes"
                 _use.Tag = pick
                 _use.Enabled = True
                 _use.Visible = True
@@ -189,9 +189,9 @@ Namespace KochTools
                 Dim name = CanvasScheme.Make(pick)
                 _use.Text = "✓ 3D colours made"
                 _use.Enabled = False
-                _text.Text &= vbCrLf & vbCrLf & "The 3D view now uses the colour scheme '" & name & "': selected, under the mouse and the " &
-                              "sketch states differ in ways that are easy to see with your result. Your own schemes are unchanged - " &
-                              "choose one of them in Options > Display > Color Scheme to go back." & vbCrLf & vbCrLf &
+                _text.Text &= vbCrLf & vbCrLf & "Six colour schemes for the 3D view were added - KOCH Deuteranopia, Protanopia and " &
+                              "Tritanopia, each dark and light. The 3D view now uses '" & name & "'. Your own schemes are unchanged - " &
+                              "choose another in Options > Display > Color Scheme." & vbCrLf & vbCrLf &
                               "For the icons, choose " & pick & " - or Dark Mode " & pick & " - with the palette button in Alibre's title bar."
             Catch ex As Exception
                 Plugin.Log("Making the 3D colours failed: " & ex.ToString())
