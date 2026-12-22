@@ -30,10 +30,10 @@ Namespace KochTools
         Private Const RightHand As Boolean = True
 
         ''' <summary>A saved screw from an older generation is made again by itself, instead of being used.
-        ''' RULE: raise this only for a real error in the screw itself (2 = left-hand thread made right-hand) - never
+        ''' RULE: raise this only for a real error in the screw itself (2 = left-hand thread made right-hand, 3 = hex nut without its 30° chamfers) - never
         ''' for small things. Assemblies on the Windows file system use the screw file directly, so they all get the
         ''' new screw, and constraints on the rebuilt faces may have to be set again. Say so in the release notes.</summary>
-        Public Const Generation As Integer = 2
+        Public Const Generation As Integer = 3
 
         Private Shared Function IndexFile() As String
             Return Path.Combine(Settings.Load().ScrewFolder, "koch-tools-screws.ini")
@@ -182,7 +182,7 @@ Namespace KochTools
             Dim yAxis = Axis(part, "Y")
 
             If spec.IsNut Then
-                NutBody(part, zx, spec)
+                NutBody(part, zx, xy, yAxis, spec)
                 If spec.Modelled Then Thread(part, xy, yAxis, spec)
                 Finish(root, part, spec)
                 Return
@@ -249,7 +249,7 @@ Namespace KochTools
         End Sub
 
         ''' <summary>Nut: the hexagon (or square) with the hole at the thread's minor diameter, extruded about the ZX plane.</summary>
-        Private Shared Sub NutBody(part As Object, zx As Object, spec As ScrewSpec)
+        Private Shared Sub NutBody(part As Object, zx As Object, xy As Object, yAxis As Object, spec As ScrewSpec)
             Dim z = spec.Size
             Dim sAf = spec.S, m = spec.K
             Dim rMin = (z.D - 1.0825 * z.P) / 2                  ' minor diameter D1 of the nut thread
@@ -281,6 +281,29 @@ Namespace KochTools
             Dim expect = (area - Math.PI * rMin * rMin) * m * U * U * U
             Plugin.Log(String.Format(Globalization.CultureInfo.InvariantCulture, "Nut body: volume {0:0.00000}, expected {1:0.00000} cm³, error={2}",
                                      Volume(part), expect, body.HasError))
+            ' ISO 4032: the corners are turned off at 30° on both faces, and the hole is countersunk (90°) on both faces
+            If spec.Head = HeadType.HexNut Then
+                Dim rw = 0.95 * sAf / 2                          ' the chamfer circle on the face
+                Dim rc = sAf / Math.Sqrt(3) + 0.2                ' a little beyond the corners
+                Dim drop = (rc - rw) * Math.Tan(Math.PI / 6)
+                Dim rCs = Math.Min(z.D / 2 * 1.08, rw - 0.3)     ' countersink of the hole
+                Dim h = m / 2
+                Dim sk2 = part.Sketches.AddSketch(Nothing, xy, "Chamfers")
+                For Each sgn In {1.0, -1.0}
+                    Polygon(sk2, New List(Of Double()) From {New Double() {rw, sgn * h}, New Double() {rc, sgn * (h + 0.1)},
+                                                             New Double() {rc, sgn * (h - drop)}})
+                    Polygon(sk2, New List(Of Double()) From {New Double() {rMin - 0.05, sgn * (h + 0.1)}, New Double() {rCs + 0.1, sgn * (h + 0.1)},
+                                                             New Double() {rMin - 0.05, sgn * (h - (rCs - rMin) - 0.05)}})
+                Next
+                Dim before = Volume(part)
+                Try
+                    Dim ch = part.Features.AddRevolvedCutout(sk2, Nothing, yAxis, 2 * Math.PI, "Chamfers")
+                    Plugin.Log(String.Format(Globalization.CultureInfo.InvariantCulture, "Nut chamfers: removed {0:0.00000} cm³, error={1}",
+                                             before - Volume(part), ch.HasError))
+                Catch ex As Exception
+                    Plugin.Log("Nut chamfers: " & ex.Message)
+                End Try
+            End If
         End Sub
 
         Private Shared Sub Thread(part As Object, xy As Object, yAxis As Object, spec As ScrewSpec)
