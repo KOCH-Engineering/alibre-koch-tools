@@ -108,13 +108,24 @@ Namespace KochTools
             CancelButton = cancel
             ClientSize = New Size(ClientSize.Width, _send.Bottom + Ui.Px(16))
             ActiveControl = _note
+            LogLine("Report step: window opened")
+            AddHandler FormClosed, Sub()
+                                       If Not _sent Then LogLine("Report step: window closed - " & If(_tried, "after trying to send", "nothing sent"))
+                                   End Sub
         End Sub
+
+        Private _sent As Boolean     ' sent to the server, or handed to the e-mail program
+        Private _tried As Boolean
 
         Private Async Sub OnSend(sender As Object, e As EventArgs)
             Dim zipPath As String
+            _tried = True
+            LogLine("Report step: Send clicked")   ' before the zip is made, so this line is in the report too
             Try
                 zipPath = Build()
+                LogLine("Report step: report file made (" & (New FileInfo(zipPath).Length / 1024.0).ToString("0.0", Globalization.CultureInfo.InvariantCulture) & " KB) - " & zipPath)
             Catch ex As Exception
+                LogLine("Report step: report file could not be made - " & ex.Message)
                 MessageBox.Show(Me, "The report could not be created: " & ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning)
                 Return
             End Try
@@ -126,14 +137,16 @@ Namespace KochTools
                 {"note", _note.Text.Trim()}, {"alibre", AlibreName()}, {"windows", WindowsName()}}
             Dim result As String = Nothing, problem As String = Nothing
             Try
-                result = Await Threading.Tasks.Task.Run(Function() Upload(zipPath, fields))
+                result = Await Threading.Tasks.Task.Run(Function() ReportUpload.Upload(ReportUrl, zipPath, fields, AddressOf LogLine))
             Catch ex As Exception
                 problem = ex.Message
+                LogLine("Report step: sending failed - " & ex.GetType().Name & ": " & ex.Message)
             End Try
             UseWaitCursor = False
             Dim id = If(result Is Nothing, "", Regex.Match(result, """id""\s*:\s*""([0-9A-Za-z-]+)""").Groups(1).Value)
             If id <> "" AndAlso result.Contains("""ok"":true") Then
-                LogLine("Report sent: number " & id & ", copy in " & zipPath)
+                _sent = True
+                LogLine("Report sent: number " & id & ", e-mailed on by the server: " & If(result.Contains("""mailed"":true"), "yes", "no") & ", copy in " & zipPath)
                 Hide()
                 ' on top of Alibre - without an owner the box could open behind Alibre's window, unseen
                 Using top As New Form With {.TopMost = True, .ShowInTaskbar = False, .StartPosition = FormStartPosition.CenterScreen,
@@ -159,44 +172,6 @@ Namespace KochTools
             MailIt(zipPath)
         End Sub
 
-        ' multipart/form-data POST of the zip and the fields; returns the server's JSON answer (also for 4xx answers)
-        Private Shared Function Upload(zipPath As String, fields As Dictionary(Of String, String)) As String
-            ServicePointManager.SecurityProtocol = ServicePointManager.SecurityProtocol Or SecurityProtocolType.Tls12
-            Dim boundary = "koch" & Guid.NewGuid().ToString("N")
-            Dim req = CType(WebRequest.Create(ReportUrl), HttpWebRequest)
-            req.Method = "POST"
-            req.ContentType = "multipart/form-data; boundary=" & boundary
-            req.Headers.Add("X-Koch-Report", "1")
-            req.UserAgent = "KOCH add-on report"
-            req.Timeout = 60000
-            Dim enc As New UTF8Encoding(False)
-            Using body As New MemoryStream()
-                For Each kv In fields
-                    Dim part = "--" & boundary & vbCrLf & "Content-Disposition: form-data; name=""" & kv.Key & """" & vbCrLf & vbCrLf &
-                               kv.Value & vbCrLf
-                    Dim b = enc.GetBytes(part) : body.Write(b, 0, b.Length)
-                Next
-                Dim head = enc.GetBytes("--" & boundary & vbCrLf & "Content-Disposition: form-data; name=""report""; filename=""report.zip""" & vbCrLf &
-                                        "Content-Type: application/zip" & vbCrLf & vbCrLf)
-                body.Write(head, 0, head.Length)
-                Dim zip = File.ReadAllBytes(zipPath) : body.Write(zip, 0, zip.Length)
-                Dim tail = enc.GetBytes(vbCrLf & "--" & boundary & "--" & vbCrLf) : body.Write(tail, 0, tail.Length)
-                req.ContentLength = body.Length
-                Using rs = req.GetRequestStream()
-                    body.WriteTo(rs)
-                End Using
-            End Using
-            Try
-                Using resp = req.GetResponse(), r As New StreamReader(resp.GetResponseStream(), Encoding.UTF8)
-                    Return r.ReadToEnd()
-                End Using
-            Catch ex As WebException When ex.Response IsNot Nothing
-                Using r As New StreamReader(ex.Response.GetResponseStream(), Encoding.UTF8)
-                    Return r.ReadToEnd()
-                End Using
-            End Try
-        End Function
-
         Private Shared Function AlibreName() As String
             Try
                 Dim fv = Process.GetCurrentProcess().MainModule.FileVersionInfo
@@ -219,8 +194,11 @@ Namespace KochTools
                 Process.Start(New ProcessStartInfo("mailto:" & MailTo & "?subject=" & Uri.EscapeDataString(subject) &
                                                    "&body=" & Uri.EscapeDataString(body)) With {.UseShellExecute = True})
                 opened = True
-            Catch
+                LogLine("Report step: e-mail program asked to open a new mail")
+            Catch ex As Exception
+                LogLine("Report step: no e-mail program could be opened - " & ex.Message)
             End Try
+            _sent = opened
             Hide()                         ' only the result window is left on the screen
             ShowWhere(zipPath, opened)
             DialogResult = DialogResult.OK
@@ -229,6 +207,7 @@ Namespace KochTools
 
         ' The report's place, with its full path, on top of everything (the e-mail window may have opened over Alibre)
         Private Sub ShowWhere(zipPath As String, mailOpened As Boolean)
+            LogLine("Report step: window showing where the copy is")
             If Not mailOpened Then
                 Try
                     Clipboard.SetText(MailTo)
@@ -473,5 +452,66 @@ Namespace KochTools
             End Try
         End Function
     End Class
+
+    ''' <summary>Sends a report to the server - apart from the window, so it can be tested on its own (tests/ReportUpload).</summary>
+    Friend Module ReportUpload
+
+        ' multipart/form-data POST of the zip and the fields; returns the server's JSON answer (also for 4xx answers)
+        Public Function Upload(url As String, zipPath As String, fields As Dictionary(Of String, String), log As Action(Of String)) As String
+            ServicePointManager.SecurityProtocol = ServicePointManager.SecurityProtocol Or SecurityProtocolType.Tls12
+            ' each step in the log, so a report that never arrives shows where it stopped (Parallels on a Mac, 2026-12-21)
+            Dim uri As New Uri(url)
+            Try
+                Dim ips = Dns.GetHostAddresses(uri.Host)
+                log("Report step: server " & uri.Host & " found (" & String.Join(", ", ips.Select(Function(a) a.ToString()).Take(2)) & ")")
+            Catch ex As Exception
+                log("Report step: server " & uri.Host & " not found - " & ex.Message)
+            End Try
+            Try
+                Dim px = WebRequest.DefaultWebProxy?.GetProxy(uri)
+                If px IsNot Nothing AndAlso px <> uri Then log("Report step: Windows sends it through a proxy (" & px.Host & ")")
+            Catch
+            End Try
+            Dim started = DateTime.Now
+            Dim boundary = "koch" & Guid.NewGuid().ToString("N")
+            Dim req = CType(WebRequest.Create(url), HttpWebRequest)
+            req.Method = "POST"
+            req.ContentType = "multipart/form-data; boundary=" & boundary
+            req.Headers.Add("X-Koch-Report", "1")
+            req.UserAgent = "KOCH add-on report"
+            req.Timeout = 60000
+            Dim enc As New UTF8Encoding(False)
+            Using body As New MemoryStream()
+                For Each kv In fields
+                    Dim part = "--" & boundary & vbCrLf & "Content-Disposition: form-data; name=""" & kv.Key & """" & vbCrLf & vbCrLf &
+                               kv.Value & vbCrLf
+                    Dim b = enc.GetBytes(part) : body.Write(b, 0, b.Length)
+                Next
+                Dim head = enc.GetBytes("--" & boundary & vbCrLf & "Content-Disposition: form-data; name=""report""; filename=""report.zip""" & vbCrLf &
+                                        "Content-Type: application/zip" & vbCrLf & vbCrLf)
+                body.Write(head, 0, head.Length)
+                Dim zip = File.ReadAllBytes(zipPath) : body.Write(zip, 0, zip.Length)
+                Dim tail = enc.GetBytes(vbCrLf & "--" & boundary & "--" & vbCrLf) : body.Write(tail, 0, tail.Length)
+                req.ContentLength = body.Length
+                log("Report step: sending " & (body.Length / 1024.0).ToString("0.0", Globalization.CultureInfo.InvariantCulture) & " KB")
+                Using rs = req.GetRequestStream()
+                    body.WriteTo(rs)
+                End Using
+            End Using
+            log("Report step: sent, waiting for the server's answer")
+            Try
+                Using resp = CType(req.GetResponse(), HttpWebResponse), r As New StreamReader(resp.GetResponseStream(), Encoding.UTF8)
+                    log("Report step: server answered " & CInt(resp.StatusCode) & " after " & (DateTime.Now - started).TotalSeconds.ToString("0.0", Globalization.CultureInfo.InvariantCulture) & " s")
+                    Return r.ReadToEnd()
+                End Using
+            Catch ex As WebException When ex.Response IsNot Nothing
+                log("Report step: server answered " & CInt(CType(ex.Response, HttpWebResponse).StatusCode) & " (an error) after " & (DateTime.Now - started).TotalSeconds.ToString("0.0", Globalization.CultureInfo.InvariantCulture) & " s")
+                Using r As New StreamReader(ex.Response.GetResponseStream(), Encoding.UTF8)
+                    Return r.ReadToEnd()
+                End Using
+            End Try
+        End Function
+
+    End Module
 
 End Namespace
