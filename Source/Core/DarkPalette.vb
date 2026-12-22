@@ -1,10 +1,11 @@
-' KOCH Tools - "Dark Mode Deuteranopia": Alibre's Dark Mode with the colour swaps of its Deuteranopia/Protanopia palette
+' KOCH Tools - Dark Mode Deuteranopia / Protanopia / Tritanopia: Alibre's Dark Mode with the colour swaps of its
+' colour-blind palettes
 ' (c) 2026 KOCH Engineering (Henrik J. Koch, Denmark) - MIT License
 '
 ' Alibre 29.1 keeps its six palettes (Gray, Blue, Dark Mode, Deuteranopia, Protanopia, Tritanopia) as DevExpress SVG
 ' palettes in its skin "Alibre Skin" (com.alibre.app.Client.registerColorPalette). They colour the icons only.
 ' Deuteranopia and Protanopia are the same there: green -> blue, red and orange -> olive, light green -> light yellow.
-' This adds one more palette to the same list - Dark Mode's colours with those swaps, lighter for the dark background.
+' This adds three more palettes to the same list - Dark Mode's colours with those swaps, lighter for the dark background.
 ' It only adds: the user chooses it with Alibre's own palette button, so Alibre does everything that belongs to a switch.
 ' EXPERIMENTAL (Henrik 2026-12-22).
 
@@ -19,15 +20,27 @@ Namespace KochTools
         Private Sub New()
         End Sub
 
-        Public Const Name As String = "Dark Mode Deuteranopia"
-
-        ' Dark Mode's colours that change - the swaps of Alibre's Deuteranopia palette, made lighter for a dark background
-        Private Shared ReadOnly Swaps As String(,) = {
+        ' Dark Mode's colours that change - the swaps of Alibre's own colour-blind palettes, made lighter for a dark
+        ' background. Deuteranopia and Protanopia are the same in Alibre 29.1, so they are here too (both names, so the
+        ' user finds the one he knows).
+        Private Shared ReadOnly RedGreen As String(,) = {
             {"BoldGreen", "#91A1CD"}, {"LightGreen", "#FFF999"},
             {"BoldRed", "#CDC14E"}, {"LightRed", "#CEC8A7"},
             {"BoldOrange", "#CDC14E"}, {"LightOrange", "#CEC8A7"}}
+        Private Shared ReadOnly BlueYellow As String(,) = {
+            {"BoldYellow", "#F6A7B4"}, {"LightYellow", "#FFE5F2"},
+            {"BoldBlue", "#59C1C8"}, {"LightBlue", "#C1EEFF"},
+            {"BoldGreen", "#59C1C8"}, {"LightGreen", "#C1EEFF"},
+            {"BoldRed", "#FF5959"}, {"LightRed", "#FFB1AA"},
+            {"BoldOrange", "#F88A8D"}, {"LightOrange", "#F6A7B4"}}
 
         Public Shared Sub Register()
+            Add("Dark Mode Deuteranopia", "Deuteranopia", RedGreen)
+            Add("Dark Mode Protanopia", "Protanopia", RedGreen)
+            Add("Dark Mode Tritanopia", "Tritanopia", BlueYellow)
+        End Sub
+
+        Private Shared Sub Add(Name As String, source As String, Swaps As String(,))
             Try
                 Dim utils = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(Function(a) a.GetName().Name.StartsWith("DevExpress.Utils.v", StringComparison.OrdinalIgnoreCase) AndAlso Not a.GetName().Name.EndsWith(".UI"))
                 If utils Is Nothing Then Plugin.Log("Dark palette: DevExpress not found") : Return
@@ -42,7 +55,7 @@ Namespace KochTools
                 For Each k In pals.Keys
                     If String.Equals(CStr(k.Name), Name, StringComparison.OrdinalIgnoreCase) Then Return    ' already there
                 Next
-                Dim dark = pals("Dark Mode"), deut = pals("Deuteranopia")
+                Dim dark = pals("Dark Mode"), deut = pals(source)
                 If dark Is Nothing Then Plugin.Log("Dark palette: 'Dark Mode' not found") : Return
                 Dim colorType = utils.GetType("DevExpress.Utils.Svg.SvgColor")
                 Dim mine = Activator.CreateInstance(utils.GetType("DevExpress.Utils.Svg.SvgPalette"))
@@ -53,7 +66,7 @@ Namespace KochTools
                     For i = 0 To Swaps.GetLength(0) - 1
                         If Swaps(i, 0) = nm Then value = ColorTranslator.FromHtml(Swaps(i, 1)) : changed += 1
                     Next
-                    ' the input fields of dialogs keep Deuteranopia's own colours (they are light also in Dark Mode)
+                    ' the input fields of dialogs keep the colour-blind palette's own colours (they are light also in Dark Mode)
                     If nm.StartsWith("Dialog_Input_") AndAlso deut IsNot Nothing AndAlso deut(nm) IsNot Nothing Then value = deut(nm).Value
                     mine.Colors.Add(Activator.CreateInstance(colorType, New Object() {nm, value}))
                 Next
