@@ -34,3 +34,13 @@
   schemes (Alibre error in GeometryListener.checkCurrentLocation in a sketch). Next try: compare a scheme Alibre makes
   with New... against one made by the add-on, and never switch while a sketch is open.
 - Fully defined sketch must never be black (black model edges hide it).
+
+## Colours - status 2026-12-22 23:00 (for 0.1.0)
+- Done and checked by Henrik: the colour test (12 trials in random order, frame round the squares, suggests a palette
+  and points to Alibre's own palette button) and the three dark colour-blind palettes, chosen again after a restart.
+  Henrik's Options -> Color Scheme: canvas scheme HKOCH_new (his own, untouched), palette Dark Mode Deuteranopia.
+- Not in 0.1.0 (switched off): the "Use palette" button (gave an empty 3D view) and canvas colour schemes for the 3D
+  view (sketch, selection, highlight, dots, lines) - dark and light for red-green and blue-yellow. Code is in
+  CanvasScheme.vb. Next version, done carefully: compare a scheme Alibre makes with New... against ours, never switch
+  while a sketch is open, test with a restart.
+- If "KOCH red-green ..." is still in Henrik's canvas scheme list (the trial from 2026-12-22): delete it, keep HKOCH_new.
