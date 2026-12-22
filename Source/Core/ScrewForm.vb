@@ -153,8 +153,10 @@ Namespace KochTools
                   hole As New SolidBrush(If(chosen, Color.FromArgb(255, 246, 235), Color.FromArgb(246, 247, 249)))
                 Dim kind = CType(idx, HeadType)
                 If kind = HeadType.HexNut OrElse kind = HeadType.SquareNut OrElse kind = HeadType.ThinHexNut Then
-                    ' nut seen from the front
-                    Dim cxN = w / 2.0F, cyN = h * 0.3F, rN = h * 0.22F
+                    ' nut seen from the front, and from the side to show how thick it is (thin = ISO 4035 / DIN 562)
+                    Dim cxN = w * 0.38F, cyN = h * 0.3F, rN = h * 0.21F
+                    Dim thick = rN * If(kind = HeadType.HexNut, 0.85F, 0.5F)
+                    g.FillRectangle(dark, w * 0.7F, cyN - rN * 0.9F, thick, rN * 1.8F)
                     If kind <> HeadType.SquareNut Then
                         Dim pts(5) As PointF
                         For i = 0 To 5
