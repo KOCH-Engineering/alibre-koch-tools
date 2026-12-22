@@ -1,6 +1,7 @@
 ' KOCH Tools - screw sizes (ISO 4762 socket head cap screws, ISO 261/68-1 metric coarse thread)
 ' (c) 2026 KOCH Engineering (Henrik J. Koch, Denmark) - MIT License
 
+Imports System.Collections.Generic
 Imports System.Globalization
 Imports System.Text.RegularExpressions
 
@@ -22,6 +23,13 @@ Namespace KochTools
         End Sub
     End Class
 
+    ''' <summary>The head - each is its own standard.</summary>
+    Public Enum HeadType
+        SocketCap = 0      ' ISO 4762
+        Countersunk = 1    ' ISO 10642
+        Button = 2         ' ISO 7380-1
+    End Enum
+
     Public Enum ScrewFinish
         Black129 = 0      ' steel 12.9, black oxide
         StainlessA2 = 1
@@ -31,6 +39,7 @@ Namespace KochTools
 
     Public Class ScrewSpec
         Public Size As ScrewSize
+        Public Head As HeadType = HeadType.SocketCap
         Public Length As Double
         Public Finish As ScrewFinish = ScrewFinish.Black129
         Public Modelled As Boolean = True
@@ -48,14 +57,45 @@ Namespace KochTools
         ''' <summary>The part (and file) name, e.g. "M3x25 ISO 4762 12.9".</summary>
         Public ReadOnly Property PartName As String
             Get
-                Return Designation & " ISO 4762 " & FinishShort(Finish) & If(Modelled, "", " plain")
+                Return Designation & " " & Screws.Standard(Head) & " " & FinishShort(Finish) & If(Modelled, "", " plain")
             End Get
         End Property
 
-        ''' <summary>Length of the thread from the tip. Short screws are threaded to the head (as in ISO 4762).</summary>
+        ' head dimensions of the chosen standard (mm): head diameter, head height, hexagon socket, socket depth
+        Public ReadOnly Property Dk As Double
+            Get
+                Return Screws.HeadDims(Head, Size)(0)
+            End Get
+        End Property
+        Public ReadOnly Property K As Double
+            Get
+                Return Screws.HeadDims(Head, Size)(1)
+            End Get
+        End Property
+        Public ReadOnly Property S As Double
+            Get
+                Return Screws.HeadDims(Head, Size)(2)
+            End Get
+        End Property
+        Public ReadOnly Property T As Double
+            Get
+                Return Screws.HeadDims(Head, Size)(3)
+            End Get
+        End Property
+
+        ''' <summary>Y of the top of the head: the countersunk head is flush at 0 (its length includes the head).</summary>
+        Public ReadOnly Property HeadTop As Double
+            Get
+                Return If(Head = HeadType.Countersunk, 0, K)
+            End Get
+        End Property
+
+        ''' <summary>Length of the thread from the tip. Short screws are threaded to the head (as in the standards);
+        ''' button head screws (ISO 7380) are always threaded to the head.</summary>
         Public ReadOnly Property ThreadLength As Double
             Get
-                If Length - Size.B < Size.D + 2 Then Return Length - Size.P
+                Dim shank = If(Head = HeadType.Countersunk, Length - K, Length)
+                If Head = HeadType.Button OrElse shank - Size.B < Size.D + 2 Then Return shank - Size.P
                 Return Size.B
             End Get
         End Property
@@ -78,6 +118,67 @@ Namespace KochTools
             New ScrewSize("M12", 12, 1.75, 18, 12, 10, 6, 36),
             New ScrewSize("M16", 16, 2, 24, 16, 14, 8, 44),
             New ScrewSize("M20", 20, 2.5, 30, 20, 17, 10, 52)}
+
+        Public Shared ReadOnly Standards As String() = {"ISO 4762", "ISO 10642", "ISO 7380"}
+        Public Shared ReadOnly HeadNames As String() = {"Socket head cap", "Countersunk", "Button head"}
+
+        Public Shared Function Standard(h As HeadType) As String
+            Return Standards(CInt(h))
+        End Function
+
+        '                                                          dk     k     s    t
+        Private Shared ReadOnly Countersunk As New Dictionary(Of String, Double()) From {
+            {"M3", {6.72, 1.86, 2, 1.1}}, {"M4", {8.96, 2.48, 2.5, 1.5}}, {"M5", {11.2, 3.1, 3, 1.9}},
+            {"M6", {13.44, 3.72, 4, 2.2}}, {"M8", {17.92, 4.96, 5, 3}}, {"M10", {22.4, 6.2, 6, 3.6}},
+            {"M12", {26.88, 7.44, 8, 4.3}}, {"M16", {33.6, 8.8, 10, 5.6}}, {"M20", {40.32, 10.16, 12, 6.9}}}
+        Private Shared ReadOnly ButtonHead As New Dictionary(Of String, Double()) From {
+            {"M3", {5.7, 1.65, 2, 1.04}}, {"M4", {7.6, 2.2, 2.5, 1.3}}, {"M5", {9.5, 2.75, 3, 1.56}},
+            {"M6", {10.5, 3.3, 4, 2.08}}, {"M8", {14, 4.4, 5, 2.6}}, {"M10", {17.5, 5.5, 6, 3.12}},
+            {"M12", {21, 6.6, 8, 4.16}}, {"M16", {28, 8.8, 10, 5.2}}}
+
+        ''' <summary>{dk, k, s, t} for the head, or Nothing when the standard has no such size.</summary>
+        Public Shared Function HeadDims(h As HeadType, size As ScrewSize) As Double()
+            Dim v As Double() = Nothing
+            Select Case h
+                Case HeadType.Countersunk : If Countersunk.TryGetValue(size.Name, v) Then Return v
+                Case HeadType.Button : If ButtonHead.TryGetValue(size.Name, v) Then Return v
+                Case Else : Return {size.Dk, size.K, size.S, size.T}
+            End Select
+            Return Nothing
+        End Function
+
+        ''' <summary>"" when the screw can be made, else why not.</summary>
+        Public Shared Function Check(spec As ScrewSpec) As String
+            If HeadDims(spec.Head, spec.Size) Is Nothing Then Return spec.Size.Name & " is not in " & Standard(spec.Head) & "."
+            Dim shank = If(spec.Head = HeadType.Countersunk, spec.Length - spec.K, spec.Length)
+            If shank < spec.Size.D Then Return "A length of " & spec.Length.ToString(CultureInfo.InvariantCulture) & " mm is too short for " & spec.Size.Name & " " & Standard(spec.Head) & "."
+            Return ""
+        End Function
+
+        ''' <summary>Half section of the body (r, y in mm; head up, shank down to -L) for a revolve about the Y axis.
+        ''' A point with 4 numbers {x, y, cx, cy} is reached by an arc about (cx, cy) from the point before it.</summary>
+        Public Shared Function Profile(spec As ScrewSpec) As List(Of Double())
+            Dim z = spec.Size
+            Dim r = z.D / 2, rk = spec.Dk / 2, k = spec.K, L = spec.Length
+            Dim c = Math.Round(0.6 * z.P, 3)                    ' chamfer at the tip, down to about the thread root
+            Dim pts As New List(Of Double()) From {New Double() {0, -L}, New Double() {r - c, -L}, New Double() {r, -L + c}}
+            Select Case spec.Head
+                Case HeadType.Countersunk
+                    ' 90° cone from the shank to the flush top
+                    pts.Add(New Double() {r, -k}) : pts.Add(New Double() {rk, 0}) : pts.Add(New Double() {0, 0})
+                Case HeadType.Button
+                    ' short cylinder, then a dome (arc about a point on the axis) to the top
+                    Dim e = Math.Round(0.15 * k, 3)
+                    Dim yc = (rk * rk + e * e - k * k) / (2 * (e - k))
+                    pts.Add(New Double() {r, 0}) : pts.Add(New Double() {rk, 0}) : pts.Add(New Double() {rk, e})
+                    pts.Add(New Double() {0, k, 0, yc})
+                Case Else
+                    Dim e = Math.Round(0.06 * spec.Dk, 3)       ' edge of the head
+                    pts.Add(New Double() {r, 0}) : pts.Add(New Double() {rk, 0}) : pts.Add(New Double() {rk, k - e})
+                    pts.Add(New Double() {rk - e, k}) : pts.Add(New Double() {0, k})
+            End Select
+            Return pts
+        End Function
 
         ''' <summary>"M3x25", "m3 x 25", "M3-25", "M2,5x8", "M3x25 A2" ... Nothing and a message when it is not understood.</summary>
         Public Shared Function Parse(text As String, ByRef message As String) As ScrewSpec

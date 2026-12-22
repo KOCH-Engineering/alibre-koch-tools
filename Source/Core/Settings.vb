@@ -13,6 +13,7 @@ Namespace KochTools
         Public Property LastScrew As String = "M3x25"
         Public Property LastFinish As Integer = 0
         Public Property Modelled As Boolean = True
+        Public Property LastHead As Integer = 0
 
         Public Shared ReadOnly Property Folder As String
             Get
@@ -40,6 +41,7 @@ Namespace KochTools
                 If d.TryGetValue("LastScrew", v) AndAlso v <> "" Then s.LastScrew = v
                 If d.TryGetValue("LastFinish", v) Then Integer.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, s.LastFinish)
                 If d.TryGetValue("Modelled", v) Then s.Modelled = (v = "1")
+                If d.TryGetValue("LastHead", v) Then Integer.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, s.LastHead)
             Catch ex As Exception
                 Plugin.Log("Reading settings failed: " & ex.Message)
             End Try
@@ -53,7 +55,8 @@ Namespace KochTools
                     "ScrewFolder=" & ScrewFolder,
                     "LastScrew=" & LastScrew,
                     "LastFinish=" & LastFinish.ToString(CultureInfo.InvariantCulture),
-                    "Modelled=" & If(Modelled, "1", "0")})
+                    "Modelled=" & If(Modelled, "1", "0"),
+                    "LastHead=" & LastHead.ToString(CultureInfo.InvariantCulture)})
             Catch ex As Exception
                 Plugin.Log("Saving settings failed: " & ex.Message)
             End Try

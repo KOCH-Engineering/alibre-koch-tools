@@ -29,7 +29,7 @@ Namespace KochTools
         Public Sub New()
             _current = Palette.Current()
             Ui.Refresh(460)
-            Text = "Colour palette – KOCH Tools"
+            Text = "KOCH Tools – Colour palette"
             FormBorderStyle = FormBorderStyle.FixedDialog
             MaximizeBox = False : MinimizeBox = False : ShowInTaskbar = False
             StartPosition = FormStartPosition.CenterParent

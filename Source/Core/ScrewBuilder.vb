@@ -1,4 +1,4 @@
-' KOCH Tools - builds an ISO 4762 socket head cap screw in Alibre Design, the way a user would:
+' KOCH Tools - builds a hexagon socket screw (ISO 4762, 10642, 7380) in Alibre Design, the way a user would:
 ' a revolved body, a hexagon socket cut and a helical cut for the thread (ISO 68-1 profile).
 ' (c) 2026 KOCH Engineering (Henrik J. Koch, Denmark) - MIT License
 '
@@ -124,7 +124,7 @@ Namespace KochTools
                 ' into the assembly: all copies are occurrences of the same part file, side by side along X
                 Dim occs = session.RootOccurrence.Occurrences
                 Dim gf = session.GeometryFactory
-                Dim gap = (spec.Size.Dk + 2) * U
+                Dim gap = (spec.Dk + 2) * U
                 For i = 0 To quantity - 1
                     Dim tr = gf.CreateTranslationTransformByXYZ(i * gap, 0.0, 0.0)
                     Dim f As Object = file
@@ -181,36 +181,40 @@ Namespace KochTools
             Dim zx = Plane(part, "ZX")
             Dim yAxis = Axis(part, "Y")
 
-            ' 1. body: half section revolved about the Y axis (head up, from y = 0 to k; shank down to -L)
-            Dim r = z.D / 2, rk = z.Dk / 2
-            Dim c = Math.Round(0.6 * z.P, 3)                    ' chamfer at the tip, down to about the thread root
-            Dim e = Math.Round(0.06 * z.Dk, 3)                  ' edge of the head
-            Dim pts As New List(Of Double()) From {
-                New Double() {0, -spec.Length}, New Double() {r - c, -spec.Length}, New Double() {r, -spec.Length + c},
-                New Double() {r, 0}, New Double() {rk, 0}, New Double() {rk, z.K - e}, New Double() {rk - e, z.K},
-                New Double() {0, z.K}}
-            Dim sk = part.Sketches.AddSketch(Nothing, xy, "Body profile")
-            Polygon(sk, pts)
+            ' 1. body: half section revolved about the Y axis (head up, shank down to -L)
+            Dim pts = Screws.Profile(spec)
             Dim expect = RevolvedVolume(pts)
             Dim body As Object = Nothing
-            For Each angle In New Object() {2 * Math.PI, 360.0}
+            Dim sk As Object = Nothing
+            ' an arc may come out the other way round in Alibre - then the sketch is drawn again with it turned
+            For Each swapArcs In {False, True}
+                If swapArcs AndAlso Not pts.Exists(Function(q) q.Length = 4) Then Exit For
+                sk = part.Sketches.AddSketch(Nothing, xy, "Body profile")
+                Polygon(sk, pts, swapArcs)
+                For Each angle In New Object() {2 * Math.PI, 360.0}
+                    Try
+                        body = part.Features.AddRevolvedBoss(sk, Nothing, yAxis, angle, "Body")
+                        Dim v = Volume(part)
+                        Plugin.Log(String.Format(Globalization.CultureInfo.InvariantCulture, "Revolve {0}{4}: volume {1:0.00000}, expected {2:0.00000} cm³, error={3}", angle, v, expect, body.HasError, If(swapArcs, " (arc turned)", "")))
+                        If Not body.HasError AndAlso v > expect * 0.95 AndAlso v < expect * 1.05 Then Exit For
+                        body.Delete()
+                    Catch ex As Exception
+                        Plugin.Log("Revolve with " & angle.ToString() & ": " & ex.Message)
+                    End Try
+                    body = Nothing
+                Next
+                If body IsNot Nothing Then Exit For
                 Try
-                    body = part.Features.AddRevolvedBoss(sk, Nothing, yAxis, angle, "Body")
-                    Dim v = Volume(part)
-                    Plugin.Log(String.Format(Globalization.CultureInfo.InvariantCulture, "Revolve {0}: volume {1:0.00000}, expected {2:0.00000} cm³, error={3}", angle, v, expect, body.HasError))
-                    If Not body.HasError AndAlso v > expect * 0.9 AndAlso v < expect * 1.1 Then Exit For
-                    body.Delete()
-                Catch ex As Exception
-                    Plugin.Log("Revolve with " & angle.ToString() & ": " & ex.Message)
+                    sk.Delete()
+                Catch
                 End Try
-                body = Nothing
             Next
             If body Is Nothing Then Throw New InvalidOperationException("The body could not be revolved.")
 
             ' 2. hexagon socket: cut from the top of the head, as deep as t (mid plane, so the side does not matter)
-            Dim top = part.DesignPlanes.CreateAtOffsetToPlane(Nothing, zx, z.K * U, "Head top")
+            Dim top = part.DesignPlanes.CreateAtOffsetToPlane(Nothing, zx, spec.HeadTop * U, "Head top")
             Dim sk2 = part.Sketches.AddSketch(Nothing, top, "Socket")
-            Dim rs = z.S / Math.Sqrt(3)                         ' corner radius of the hexagon
+            Dim rs = spec.S / Math.Sqrt(3)                         ' corner radius of the hexagon
             Dim hex As New List(Of Double())
             For i = 0 To 5
                 Dim a = Math.PI / 6 + i * Math.PI / 3
@@ -218,15 +222,15 @@ Namespace KochTools
             Next
             Polygon(sk2, hex)
             Dim cgBefore = CgY(part)
-            Dim sock = part.Features.AddExtrudedCutout(sk2, 2 * z.T * U, AD_MID_PLANE, Nothing, Nothing, 0.0, AD_ALONG_NORMAL,
+            Dim sock = part.Features.AddExtrudedCutout(sk2, 2 * spec.T * U, AD_MID_PLANE, Nothing, Nothing, 0.0, AD_ALONG_NORMAL,
                                                        Nothing, Nothing, False, 0.0, False, "Hexagon socket", "", "")
             ' removing from the head moves the centre of gravity down - if it went up, the plane was on the other side
             If CgY(part) > cgBefore Then
                 sock.Delete() : top.Delete()
-                top = part.DesignPlanes.CreateAtOffsetToPlane(Nothing, zx, -z.K * U, "Head top")
+                top = part.DesignPlanes.CreateAtOffsetToPlane(Nothing, zx, -spec.HeadTop * U, "Head top")
                 sk2 = part.Sketches.AddSketch(Nothing, top, "Socket")
                 Polygon(sk2, hex)
-                part.Features.AddExtrudedCutout(sk2, 2 * z.T * U, AD_MID_PLANE, Nothing, Nothing, 0.0, AD_ALONG_NORMAL,
+                part.Features.AddExtrudedCutout(sk2, 2 * spec.T * U, AD_MID_PLANE, Nothing, Nothing, 0.0, AD_ALONG_NORMAL,
                                                 Nothing, Nothing, False, 0.0, False, "Hexagon socket", "", "")
                 Plugin.Log("Socket: plane offset the other way")
             End If
@@ -336,7 +340,7 @@ Namespace KochTools
             End Try
             Try
                 Dim props = part.DesignProperties
-                props.Description = "Socket head cap screw ISO 4762 " & spec.Designation & " " & ScrewSpec.FinishNames(spec.Finish)
+                props.Description = Screws.HeadNames(CInt(spec.Head)) & " screw " & Screws.Standard(spec.Head) & " " & spec.Designation & " " & ScrewSpec.FinishNames(spec.Finish)
                 props.Number = spec.Designation
                 Dim names As New List(Of String)
                 For Each m In Items(root.Materials)
@@ -396,24 +400,47 @@ Namespace KochTools
             Return list
         End Function
 
-        ''' <summary>A closed polygon in sketch coordinates (mm).</summary>
-        Private Shared Sub Polygon(sk As Object, pts As List(Of Double()))
+        ''' <summary>A closed outline in sketch coordinates (mm). A point {x, y, cx, cy} is reached by an arc about (cx, cy).</summary>
+        Private Shared Sub Polygon(sk As Object, pts As List(Of Double()), Optional swapArcs As Boolean = False)
             sk.BeginChange()
             Try
                 For i = 0 To pts.Count - 1
                     Dim a = pts(i), b = pts((i + 1) Mod pts.Count)
-                    sk.Figures.AddLine(a(0) * U, a(1) * U, b(0) * U, b(1) * U)
+                    If b.Length = 4 Then
+                        If swapArcs Then
+                            sk.Figures.AddCircularArcByCenterStartEnd(b(2) * U, b(3) * U, b(0) * U, b(1) * U, a(0) * U, a(1) * U)
+                        Else
+                            sk.Figures.AddCircularArcByCenterStartEnd(b(2) * U, b(3) * U, a(0) * U, a(1) * U, b(0) * U, b(1) * U)
+                        End If
+                    Else
+                        sk.Figures.AddLine(a(0) * U, a(1) * U, b(0) * U, b(1) * U)
+                    End If
                 Next
             Finally
                 sk.EndChange()
             End Try
         End Sub
 
-        ''' <summary>Pappus: volume (cm³) of the polygon (r, y in mm) turned about the Y axis.</summary>
+        ''' <summary>Pappus: volume (cm³) of the outline (r, y in mm) turned about the Y axis; arcs as 48 short lines.</summary>
         Private Shared Function RevolvedVolume(pts As List(Of Double())) As Double
-            Dim v = 0.0
+            Dim flat As New List(Of Double())
             For i = 0 To pts.Count - 1
-                Dim a = pts(i), b = pts((i + 1) Mod pts.Count)
+                Dim b = pts(i)
+                If b.Length = 4 AndAlso flat.Count > 0 Then
+                    Dim a = flat(flat.Count - 1)
+                    Dim a0 = Math.Atan2(a(1) - b(3), a(0) - b(2)), a1 = Math.Atan2(b(1) - b(3), b(0) - b(2))
+                    Dim rr = Math.Sqrt((a(0) - b(2)) ^ 2 + (a(1) - b(3)) ^ 2)
+                    For j = 1 To 48
+                        Dim t = a0 + (a1 - a0) * j / 48
+                        flat.Add(New Double() {b(2) + rr * Math.Cos(t), b(3) + rr * Math.Sin(t)})
+                    Next
+                Else
+                    flat.Add(New Double() {b(0), b(1)})
+                End If
+            Next
+            Dim v = 0.0
+            For i = 0 To flat.Count - 1
+                Dim a = flat(i), b = flat((i + 1) Mod flat.Count)
                 v += (a(0) * a(0) + a(0) * b(0) + b(0) * b(0)) * (b(1) - a(1))
             Next
             Return Math.Abs(v) * Math.PI / 3 * U * U * U
