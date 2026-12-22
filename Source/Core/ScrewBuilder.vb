@@ -29,8 +29,10 @@ Namespace KochTools
         ''' <summary>Clockwise = True gives a right-hand thread here (False made a left-hand one - seen in Alibre 29).</summary>
         Private Const RightHand As Boolean = True
 
-        ''' <summary>Raised when the way screws are built changes (2 = right-hand thread). A saved screw from an older
-        ''' build is made again by itself, instead of being used.</summary>
+        ''' <summary>A saved screw from an older generation is made again by itself, instead of being used.
+        ''' RULE: raise this only for a real error in the screw itself (2 = left-hand thread made right-hand) - never
+        ''' for small things. Assemblies on the Windows file system use the screw file directly, so they all get the
+        ''' new screw, and constraints on the rebuilt faces may have to be set again. Say so in the release notes.</summary>
         Public Const Generation As Integer = 2
 
         Private Shared Function IndexFile() As String
