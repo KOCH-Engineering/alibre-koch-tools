@@ -17,6 +17,7 @@ Namespace KochTools
         Private ReadOnly _diam As New ComboBox
         Private ReadOnly _len As New ComboBox
         Private ReadOnly _lenLabel As New Label
+        Private _hasLength As Boolean
         Private ReadOnly _finish As New ComboBox
         Private ReadOnly _modelled As New CheckBox
         Private ReadOnly _qty As New NumericUpDown
@@ -214,6 +215,7 @@ Namespace KochTools
             Dim size = CurrentSize()
             Dim lengths = If(size Is Nothing, New Collections.Generic.List(Of Double), Screws.LengthsFor(_head, size))
             Dim nut = (lengths.Count = 0)
+            _hasLength = Not nut
             _len.Visible = Not nut : _lenLabel.Visible = Not nut
             _len.BeginUpdate()
             _len.Items.Clear()
@@ -256,7 +258,8 @@ Namespace KochTools
             If size Is Nothing Then Return Nothing
             Dim s As New ScrewSpec With {.Size = size, .Head = _head, .Modelled = _modelled.Checked,
                                          .Finish = CType(Math.Max(0, _finish.SelectedIndex), ScrewFinish)}
-            If _len.Visible Then
+            ' (not _len.Visible: that is False for every control until the window is on the screen)
+            If _hasLength Then
                 If _len.SelectedItem Is Nothing Then Return Nothing
                 s.Length = Double.Parse(CStr(_len.SelectedItem), Globalization.CultureInfo.InvariantCulture)
             End If
