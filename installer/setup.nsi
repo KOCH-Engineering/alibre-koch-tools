@@ -75,15 +75,15 @@ VIAddVersionKey "Comments" "Developed by ${PUBLISHER} (Henrik J. Koch, Denmark)"
   Pop $1
   ${If} $0 == 0
     ${If} ${Silent}
-      ; silent update: wait up to a minute for Alibre to finish closing
+      ; silent update right after Alibre was closed: give it up to 10 s to finish closing
       IntOp $R9 $R9 + 1
-      ${If} $R9 < 30
+      ${If} $R9 < 5
         Sleep 2000
         Goto check_again
       ${EndIf}
-      Abort
     ${EndIf}
-    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Alibre Design is running. Close Alibre Design and click Retry." IDRETRY check_again
+    ; never wait unseen: also a silent install says that Alibre must be closed (no /SD, so the box is always shown)
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION|MB_TOPMOST "${APPNAME}:$\r$\nAlibre Design is running. Close Alibre Design and click Retry." IDRETRY check_again
     Abort
   ${EndIf}
 !macroend

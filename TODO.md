@@ -11,3 +11,8 @@
 
 ## Ideas
 - Release the Alibre licence key, so it can be used on another computer (allowed by Alibre).
+
+## Installers (all four add-ons)
+- A silent install (/S) while Alibre runs used to wait a minute without showing anything. KOCH Tools now waits 10 s
+  and then always shows "Alibre Design is running … Retry". Do the same in 3Dconnexion Keys, Export Parts and
+  Send to Slicer at their next release.
