@@ -544,8 +544,12 @@ Namespace KochTools
                                            End Try
                                        End Sub
             Else
-                _status.Text = "Downloaded and checked. " & Updater.Product & " " & _rel.Version.ToString(3) &
-                               " is installed when you close Alibre Design – Windows asks for permission once."
+                ' this update needs Alibre closed - say so clearly, or the user waits for it to happen by itself
+                _status.ForeColor = Color.FromArgb(&HB4, &H53, &H9)
+                _status.Font = New Font(_status.Font, FontStyle.Bold)
+                _status.Text = "Close Alibre Design to finish the update to " & _rel.Version.ToString(3) &
+                               " – it installs as soon as Alibre has closed. Windows asks for permission once."
+                _update.Text = "✓  Downloaded"
             End If
         End Sub
     End Class
