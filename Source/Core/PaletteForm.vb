@@ -160,7 +160,7 @@ Namespace KochTools
                 t &= "The test points to the palette you have chosen."
             Else
                 _title.Text = "Suggestion: " & pick
-                t &= "Click Make 3D colour schemes below for colours in the 3D view that suits your result, and choose " & pick & " (or Dark Mode " & pick & ") with the palette button in Alibre's title bar for the icons. " &
+                t &= "Click the palette button at the top right of Alibre's title bar and choose " & pick & " (or Dark Mode " & pick & "). " &
                      "Use it for a few days and see if selected faces, the edge under the mouse and sketch states are easier to tell apart." &
                      vbCrLf & vbCrLf & "You can always go back" & If(_current = "", ".", " to " & _current & ".")
             End If
@@ -172,7 +172,9 @@ Namespace KochTools
             ' switch Alibre to the suggested palette - only when the user clicks it
             ' (switched off 2026-12-22: setting the skin palette from here left Alibre's 3D view empty -
             '  Alibre's own palette button does more; until that is known the user chooses it there)
-            If pick <> "" Then
+            ' (switched off 2026-12-22 20:10: Alibre showed an error in a sketch with a scheme made by it - until the
+            '  cause is found the 3D colours are not changed by the add-on)
+            If False AndAlso pick <> "" Then
                 _use.Text = "Make 3D colour schemes"
                 _use.Tag = pick
                 _use.Enabled = True
