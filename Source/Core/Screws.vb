@@ -183,6 +183,23 @@ Namespace KochTools
             {"7380 M3", {4, 12}}, {"7380 M4", {6, 16}}, {"7380 M5", {8, 20}}, {"7380 M6", {10, 30}}, {"7380 M8", {12, 40}},
             {"7380 M10", {16, 40}}, {"7380 M12", {20, 50}}, {"7380 M16", {30, 60}}}
 
+        ''' <summary>The sizes the standard has.</summary>
+        Public Shared Function SizesFor(h As HeadType) As List(Of ScrewSize)
+            Return New List(Of ScrewSize)(Sizes).FindAll(Function(z) HeadDims(h, z) IsNot Nothing)
+        End Function
+
+        ''' <summary>The lengths the standard lists for this size (none for nuts).</summary>
+        Public Shared Function LengthsFor(h As HeadType, size As ScrewSize) As List(Of Double)
+            Dim list As New List(Of Double)
+            If h = HeadType.HexNut OrElse h = HeadType.SquareNut Then Return list
+            Dim rg As Double() = Nothing
+            If Not Ranges.TryGetValue(Standard(h).Replace("ISO ", "") & " " & size.Name, rg) Then Return list
+            For Each l In Lengths
+                If l >= rg(0) - 0.001 AndAlso l <= rg(1) + 0.001 Then list.Add(l)
+            Next
+            Return list
+        End Function
+
         ''' <summary>"" for a length the standard lists, else why not, with the nearest standard lengths.</summary>
         Public Shared Function LengthNote(spec As ScrewSpec) As String
             If spec.IsNut OrElse spec.Length <= 0 Then Return ""

@@ -14,7 +14,9 @@ Namespace KochTools
         Public Spec As ScrewSpec
         Public Quantity As Integer = 1
 
-        Private ReadOnly _size As New TextBox
+        Private ReadOnly _diam As New ComboBox
+        Private ReadOnly _len As New ComboBox
+        Private ReadOnly _lenLabel As New Label
         Private ReadOnly _finish As New ComboBox
         Private ReadOnly _modelled As New CheckBox
         Private ReadOnly _qty As New NumericUpDown
@@ -24,7 +26,6 @@ Namespace KochTools
         Private ReadOnly _assembly As Boolean
         Private ReadOnly _tiles As New Collections.Generic.List(Of Panel)
         Private ReadOnly _title As New Label
-        Private ReadOnly _hint As New Label
         Private _head As HeadType = HeadType.SocketCap
 
         Public Sub New(session As Object)
@@ -60,15 +61,20 @@ Namespace KochTools
             _title.Location = New Point(x, y)
             Controls.Add(_title)
             y += Ui.Px(30)
+            ' only what the standard has can be chosen - no typing
             Controls.Add(New Label With {.Text = "Size", .AutoSize = True, .Location = New Point(x, y + Ui.Px(4))})
-            _size.Text = _settings.LastScrew
-            _size.Font = Ui.F(11)
-            _size.SetBounds(x + lw, y, Ui.Px(120), Ui.Px(26))
-            Controls.Add(_size)
-            _hint.ForeColor = Color.Gray : _hint.AutoSize = True
-            _hint.Location = New Point(x + lw + Ui.Px(128), y + Ui.Px(5))
-            Controls.Add(_hint)
-            y += Ui.Px(36)
+            _diam.DropDownStyle = ComboBoxStyle.DropDownList
+            _diam.Font = Ui.F(10.5F)
+            _diam.SetBounds(x + lw, y, Ui.Px(90), Ui.Px(26))
+            Controls.Add(_diam)
+            _lenLabel.Text = "Length (mm)" : _lenLabel.AutoSize = True
+            _lenLabel.Location = New Point(x + lw + Ui.Px(110), y + Ui.Px(4))
+            Controls.Add(_lenLabel)
+            _len.DropDownStyle = ComboBoxStyle.DropDownList
+            _len.Font = Ui.F(10.5F)
+            _len.SetBounds(x + lw + Ui.Px(200), y, Ui.Px(80), Ui.Px(26))
+            Controls.Add(_len)
+            y += Ui.Px(38)
             Controls.Add(New Label With {.Text = "Finish", .AutoSize = True, .Location = New Point(x, y + Ui.Px(3))})
             _finish.DropDownStyle = ComboBoxStyle.DropDownList
             _finish.Items.AddRange(ScrewSpec.FinishNames)
@@ -114,7 +120,8 @@ Namespace KochTools
             AcceptButton = _ok : CancelButton = cancel
             ClientSize = New Size(w, y + Ui.Px(44))
 
-            AddHandler _size.TextChanged, AddressOf UpdateInfo
+            AddHandler _diam.SelectedIndexChanged, Sub() FillLengths()
+            AddHandler _len.SelectedIndexChanged, AddressOf UpdateInfo
             AddHandler _finish.SelectedIndexChanged, AddressOf UpdateInfo
             AddHandler _modelled.CheckedChanged, AddressOf UpdateInfo
             SelectHead(_head)
@@ -123,7 +130,7 @@ Namespace KochTools
         Private Sub SelectHead(h As HeadType)
             _head = h
             _title.Text = Screws.HeadNames(CInt(h)) & Screws.Noun(h) & ", " & Screws.Standard(h)
-            _hint.Text = If(h = HeadType.HexNut OrElse h = HeadType.SquareNut, "e.g. M3", "e.g. M3x25")
+            FillSizes()
             For Each t In _tiles
                 t.Invalidate()
             Next
@@ -186,16 +193,73 @@ Namespace KochTools
         End Sub
 
 
-        Private Function Current(ByRef msg As String) As ScrewSpec
-            Dim s = Screws.Parse(_size.Text, msg)
-            If s Is Nothing Then Return Nothing
-            If CInt(s.Finish) < 0 Then
-                s.Finish = CType(_finish.SelectedIndex, ScrewFinish)
-            ElseIf _finish.SelectedIndex <> CInt(s.Finish) Then
-                _finish.SelectedIndex = CInt(s.Finish)
+        ''' <summary>The sizes of the chosen standard - the one chosen before stays chosen if it is there.</summary>
+        Private Sub FillSizes()
+            Dim want = If(_diam.SelectedItem IsNot Nothing, CStr(_diam.SelectedItem), LastPart(0))
+            _diam.BeginUpdate()
+            _diam.Items.Clear()
+            For Each z In Screws.SizesFor(_head)
+                _diam.Items.Add(z.Name)
+            Next
+            _diam.EndUpdate()
+            Dim i = _diam.Items.IndexOf(want)
+            If i < 0 Then i = Math.Max(0, _diam.Items.IndexOf("M3"))
+            If _diam.Items.Count > 0 Then
+                If _diam.SelectedIndex = i Then FillLengths() Else _diam.SelectedIndex = i
             End If
-            s.Modelled = _modelled.Checked
-            s.Head = _head
+        End Sub
+
+        Private Sub FillLengths()
+            Dim want = If(_len.SelectedItem IsNot Nothing, CStr(_len.SelectedItem), LastPart(1))
+            Dim size = CurrentSize()
+            Dim lengths = If(size Is Nothing, New Collections.Generic.List(Of Double), Screws.LengthsFor(_head, size))
+            Dim nut = (lengths.Count = 0)
+            _len.Visible = Not nut : _lenLabel.Visible = Not nut
+            _len.BeginUpdate()
+            _len.Items.Clear()
+            For Each l In lengths
+                _len.Items.Add(l.ToString(Globalization.CultureInfo.InvariantCulture))
+            Next
+            _len.EndUpdate()
+            If Not nut Then
+                Dim i = _len.Items.IndexOf(want)
+                If i < 0 Then
+                    ' the nearest length the standard has
+                    Dim w = 0.0
+                    Double.TryParse(want, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, w)
+                    i = 0
+                    For j = 0 To lengths.Count - 1
+                        If Math.Abs(lengths(j) - w) < Math.Abs(lengths(i) - w) Then i = j
+                    Next
+                End If
+                If _len.SelectedIndex = i Then UpdateInfo(Nothing, EventArgs.Empty) Else _len.SelectedIndex = i
+            Else
+                UpdateInfo(Nothing, EventArgs.Empty)
+            End If
+        End Sub
+
+        ''' <summary>"M3" and "25" from the last screw (settings), e.g. "M3x25".</summary>
+        Private Function LastPart(i As Integer) As String
+            Dim t = If(_settings.LastScrew, "").ToUpperInvariant().Split("X"c)
+            If i = 0 Then Return t(0).Trim()
+            Return If(t.Length > 1, t(1).Trim(), "")
+        End Function
+
+        Private Function CurrentSize() As ScrewSize
+            If _diam.SelectedItem Is Nothing Then Return Nothing
+            Return Array.Find(Screws.Sizes, Function(z) z.Name = CStr(_diam.SelectedItem))
+        End Function
+
+        Private Function Current(ByRef msg As String) As ScrewSpec
+            msg = ""
+            Dim size = CurrentSize()
+            If size Is Nothing Then Return Nothing
+            Dim s As New ScrewSpec With {.Size = size, .Head = _head, .Modelled = _modelled.Checked,
+                                         .Finish = CType(Math.Max(0, _finish.SelectedIndex), ScrewFinish)}
+            If _len.Visible Then
+                If _len.SelectedItem Is Nothing Then Return Nothing
+                s.Length = Double.Parse(CStr(_len.SelectedItem), Globalization.CultureInfo.InvariantCulture)
+            End If
             msg = Screws.Check(s)
             If msg <> "" Then Return Nothing
             Return s
@@ -206,7 +270,7 @@ Namespace KochTools
             Dim s = Current(msg)
             If s Is Nothing Then
                 _info.Text = msg
-                _info.ForeColor = Color.Firebrick
+                _info.ForeColor = Color.DimGray
                 _ok.Enabled = False
                 Return
             End If
@@ -230,7 +294,7 @@ Namespace KochTools
             Spec = Current(msg)
             If Spec Is Nothing Then Return
             Quantity = If(_assembly, CInt(_qty.Value), 1)
-            _settings.LastScrew = _size.Text.Trim()
+            _settings.LastScrew = Spec.Size.Name & If(Spec.IsNut, "", "x" & Spec.Length.ToString(Globalization.CultureInfo.InvariantCulture))
             _settings.LastFinish = _finish.SelectedIndex
             _settings.Modelled = _modelled.Checked
             _settings.LastHead = CInt(_head)
