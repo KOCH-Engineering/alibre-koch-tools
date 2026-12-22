@@ -44,8 +44,8 @@ Namespace KochTools
             Catch
             End Try
             _watch = New CoreWatch(installFolder, "KochTools.Core.dll", reloadIt, AddressOf Log)
-            ' experimental: one more palette in Alibre's palette list (chosen there by the user)
-            DarkPalette.Register()
+            ' (switched off 2026-12-22 20:12: Alibre's Dark Mode is more than its palette - with our copy the ribbon kept
+            '  its light background and the menu texts became white. DarkPalette stays in the code for a later, tested try.)
         End Sub
 
         Public Sub ShowAbout(owner As IWin32Window)
