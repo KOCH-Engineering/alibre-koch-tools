@@ -160,7 +160,7 @@ Namespace KochTools
                 t &= "The test points to the palette you have chosen."
             Else
                 _title.Text = "Suggestion: " & pick
-                t &= "Click Use " & pick & " below - or choose it yourself with the palette button at the top right of Alibre's title bar. " &
+                t &= "Click the palette button at the top right of Alibre's title bar and choose " & pick & ". " &
                      "Use it for a few days and see if selected faces, the edge under the mouse and sketch states are easier to tell apart." &
                      vbCrLf & vbCrLf & "You can always go back" & If(_current = "", ".", " to " & _current & ".")
             End If
@@ -170,7 +170,9 @@ Namespace KochTools
             _next.Text = "Test again"
             _next.Visible = True
             ' switch Alibre to the suggested palette - only when the user clicks it
-            If pick <> "" AndAlso pick <> _current Then
+            ' (switched off 2026-12-22: setting the skin palette from here left Alibre's 3D view empty -
+            '  Alibre's own palette button does more; until that is known the user chooses it there)
+            If False AndAlso pick <> "" AndAlso pick <> _current Then
                 _use.Text = "Use " & pick
                 _use.Tag = pick
                 _use.Enabled = True
