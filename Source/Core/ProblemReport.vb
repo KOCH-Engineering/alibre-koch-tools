@@ -45,6 +45,16 @@ Namespace KochTools
             End Using
         End Sub
 
+        ''' <summary>One line in the add-on's own log (the addon.log among the report's files) - so a report that did not
+        ''' arrive can be followed (2026-12-22: a report from Parallels on a Mac vanished without a trace).</summary>
+        Private Sub LogLine(text As String)
+            Try
+                Dim lp = _files.FirstOrDefault(Function(f) String.Equals(Path.GetFileName(f), "addon.log", StringComparison.OrdinalIgnoreCase))
+                If lp IsNot Nothing Then File.AppendAllText(lp, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", Globalization.CultureInfo.InvariantCulture) & "  " & text & vbCrLf)
+            Catch
+            End Try
+        End Sub
+
         Private Sub New(product As String, version As String, files As String())
             _product = product
             _version = version
@@ -123,6 +133,7 @@ Namespace KochTools
             UseWaitCursor = False
             Dim id = If(result Is Nothing, "", Regex.Match(result, """id""\s*:\s*""([0-9A-Za-z-]+)""").Groups(1).Value)
             If id <> "" AndAlso result.Contains("""ok"":true") Then
+                LogLine("Report sent: number " & id & ", copy in " & zipPath)
                 Hide()
                 ' on top of Alibre - without an owner the box could open behind Alibre's window, unseen
                 Using top As New Form With {.TopMost = True, .ShowInTaskbar = False, .StartPosition = FormStartPosition.CenterScreen,
@@ -140,6 +151,7 @@ Namespace KochTools
                 Dim m = Regex.Match(If(result, ""), """error""\s*:\s*""([^""]*)""")
                 problem = If(m.Success, m.Groups(1).Value, "no answer from the server")
             End If
+            LogLine("Report could not be sent (" & problem & "), copy in " & zipPath)
             ' could not send: the old way - an e-mail the user attaches the zip to
             MessageBox.Show(Me, "The report could not be sent (" & problem & ")." & vbCrLf & vbCrLf &
                                 "It is saved - please e-mail it instead. Your e-mail program opens next.",
@@ -421,6 +433,25 @@ Namespace KochTools
                 sb.AppendLine("Language: " & Globalization.CultureInfo.CurrentCulture.Name & " / UI " & Globalization.CultureInfo.CurrentUICulture.Name)
                 Try
                     sb.AppendLine("Screens: " & String.Join(", ", Screen.AllScreens.Select(Function(sc) sc.Bounds.Width & "x" & sc.Bounds.Height)))
+                Catch
+                End Try
+                ' the kind of computer: a virtual machine such as Parallels on a Mac behaves differently (windows, folders)
+                Try
+                    Using k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey("HARDWARE\DESCRIPTION\System\BIOS")
+                        If k IsNot Nothing Then sb.AppendLine("Computer: " & CStr(k.GetValue("SystemManufacturer", "")) & " " & CStr(k.GetValue("SystemProductName", "")))
+                    End Using
+                Catch
+                End Try
+                ' 3Dconnexion driver running (a SpaceMouse or not)
+                Try
+                    Dim dx = Process.GetProcesses().Any(Function(pr) pr.ProcessName.StartsWith("3Dx", StringComparison.OrdinalIgnoreCase))
+                    sb.AppendLine("3Dconnexion driver: " & If(dx, "running", "not running"))
+                Catch
+                End Try
+                Try
+                    Using g = Graphics.FromHwnd(IntPtr.Zero)
+                        sb.AppendLine("Screen scaling: " & CInt(g.DpiX / 96.0F * 100) & " %")
+                    End Using
                 Catch
                 End Try
                 sb.AppendLine("Created: " & DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss zzz"))
