@@ -181,6 +181,13 @@ Namespace KochTools
             Dim zx = Plane(part, "ZX")
             Dim yAxis = Axis(part, "Y")
 
+            If spec.IsNut Then
+                NutBody(part, zx, spec)
+                If spec.Modelled Then Thread(part, xy, yAxis, spec)
+                Finish(root, part, spec)
+                Return
+            End If
+
             ' 1. body: half section revolved about the Y axis (head up, shank down to -L)
             Dim pts = Screws.Profile(spec)
             Dim expect = RevolvedVolume(pts)
@@ -241,23 +248,78 @@ Namespace KochTools
             Finish(root, part, spec)
         End Sub
 
+        ''' <summary>Nut: the hexagon (or square) with the hole at the thread's minor diameter, extruded about the ZX plane.</summary>
+        Private Shared Sub NutBody(part As Object, zx As Object, spec As ScrewSpec)
+            Dim z = spec.Size
+            Dim sAf = spec.S, m = spec.K
+            Dim rMin = (z.D - 1.0825 * z.P) / 2                  ' minor diameter D1 of the nut thread
+            If Not spec.Modelled Then rMin = z.D / 2             ' plain: a hole at the nominal size
+            Dim outline As New List(Of Double())
+            Dim area As Double
+            If spec.Head = HeadType.SquareNut Then
+                Dim a = sAf / 2
+                outline.AddRange({New Double() {-a, -a}, New Double() {a, -a}, New Double() {a, a}, New Double() {-a, a}})
+                area = sAf * sAf
+            Else
+                Dim rc = sAf / Math.Sqrt(3)                      ' corner radius of the hexagon
+                For i = 0 To 5
+                    Dim ang = i * Math.PI / 3
+                    outline.Add(New Double() {rc * Math.Cos(ang), rc * Math.Sin(ang)})
+                Next
+                area = Math.Sqrt(3) / 2 * sAf * sAf
+            End If
+            Dim sk = part.Sketches.AddSketch(Nothing, zx, "Nut")
+            Polygon(sk, outline)
+            sk.BeginChange()
+            Try
+                sk.Figures.AddCircle(0.0, 0.0, rMin * U)
+            Finally
+                sk.EndChange()
+            End Try
+            Dim body = part.Features.AddExtrudedBoss(sk, m * U, AD_MID_PLANE, Nothing, Nothing, 0.0, AD_ALONG_NORMAL,
+                                                     Nothing, Nothing, False, 0.0, False, "Body", "", "")
+            Dim expect = (area - Math.PI * rMin * rMin) * m * U * U * U
+            Plugin.Log(String.Format(Globalization.CultureInfo.InvariantCulture, "Nut body: volume {0:0.00000}, expected {1:0.00000} cm³, error={2}",
+                                     Volume(part), expect, body.HasError))
+        End Sub
+
         Private Shared Sub Thread(part As Object, xy As Object, yAxis As Object, spec As ScrewSpec)
             Dim z = spec.Size
             Dim p = z.P, r = z.D / 2
-            Dim h3 = 0.61343 * p                                 ' depth of the external thread
-            Dim rRoot = r - h3, rOut = r + 0.15 * p
             Dim tan30 = Math.Tan(Math.PI / 6)
-            Dim wRoot = 0.875 * p - 2 * tan30 * h3               ' groove width at the root (about P/6)
-            Dim wOut = 0.875 * p + 2 * tan30 * 0.15 * p          ' and outside the screw (still less than P)
-            Dim y0 = -spec.Length - 0.5 * p                      ' starts just below the tip
-            Dim prof As New List(Of Double()) From {
-                New Double() {rRoot, y0 - wRoot / 2}, New Double() {rOut, y0 - wOut / 2},
-                New Double() {rOut, y0 + wOut / 2}, New Double() {rRoot, y0 + wRoot / 2}}
-            Dim height = (spec.ThreadLength + p) * U
+            Dim prof As List(Of Double())
+            Dim y0, lenThread, expect As Double
+            If spec.IsNut Then
+                ' internal thread: the groove has the bolt's tooth shape - P/8 wide at the major diameter,
+                ' wider towards the hole; it starts inside the hole and goes through the whole nut
+                Dim rMin = (z.D - 1.0825 * p) / 2, hIn = r - rMin
+                Dim rIn = rMin - 0.1 * p, rOutN = r + 0.03 * p
+                Dim wMaj = 0.125 * p - 2 * tan30 * 0.03 * p
+                Dim wIn = 0.125 * p + 2 * tan30 * (r - rIn)
+                Dim m = spec.K
+                y0 = -m / 2 - 0.5 * p
+                prof = New List(Of Double()) From {
+                    New Double() {rIn, y0 - wIn / 2}, New Double() {rOutN, y0 - wMaj / 2},
+                    New Double() {rOutN, y0 + wMaj / 2}, New Double() {rIn, y0 + wIn / 2}}
+                lenThread = m + p
+                Dim areaIn = (0.125 * p + 0.125 * p + 2 * tan30 * hIn) / 2 * hIn
+                expect = areaIn * 2 * Math.PI * (rMin + hIn / 2) * (m / p) * U * U * U
+            Else
+                Dim h3 = 0.61343 * p                                 ' depth of the external thread
+                Dim rRoot = r - h3, rOut = r + 0.15 * p
+                Dim wRoot = 0.875 * p - 2 * tan30 * h3               ' groove width at the root (about P/6)
+                Dim wOut = 0.875 * p + 2 * tan30 * 0.15 * p          ' and outside the screw (still less than P)
+                y0 = -spec.Length - 0.5 * p                          ' starts just below the tip
+                prof = New List(Of Double()) From {
+                    New Double() {rRoot, y0 - wRoot / 2}, New Double() {rOut, y0 - wOut / 2},
+                    New Double() {rOut, y0 + wOut / 2}, New Double() {rRoot, y0 + wRoot / 2}}
+                lenThread = spec.ThreadLength
+                ' material the groove takes away: area inside the screw x path length (to see the cut really happened)
+                Dim area = (0.875 * p + wRoot) / 2 * h3
+                expect = area * 2 * Math.PI * (r - h3 / 2) * (lenThread / p) * U * U * U
+            End If
+            Dim height = (lenThread + p) * U
             Dim turns = height / (p * U)
-            ' material the groove takes away: area inside the screw x path length (to see the cut really happened)
-            Dim area = (0.875 * p + wRoot) / 2 * h3
-            Dim expect = area * 2 * Math.PI * (r - h3 / 2) * (spec.ThreadLength / p) * U * U * U
 
             ' Alibre's API documents little about this call, so a few ways are tried and each one is logged:
             ' axis = a reference line in the profile sketch or the part's Y axis; optional values given or left empty
@@ -273,7 +335,7 @@ Namespace KochTools
                             If axisMode = 0 Then
                                 sk.BeginChange()
                                 Try
-                                    axisObj = sk.Figures.AddLine(0.0, (y0 - p) * U, 0.0, (y0 + spec.ThreadLength + 2 * p) * U)
+                                    axisObj = sk.Figures.AddLine(0.0, (y0 - p) * U, 0.0, (y0 + lenThread + 2 * p) * U)
                                     axisObj.IsReference = True
                                 Finally
                                     sk.EndChange()
@@ -340,7 +402,7 @@ Namespace KochTools
             End Try
             Try
                 Dim props = part.DesignProperties
-                props.Description = Screws.HeadNames(CInt(spec.Head)) & " screw " & Screws.Standard(spec.Head) & " " & spec.Designation & " " & ScrewSpec.FinishNames(spec.Finish)
+                props.Description = Screws.HeadNames(CInt(spec.Head)) & Screws.Noun(spec.Head) & " " & Screws.Standard(spec.Head) & " " & spec.Designation & " " & ScrewSpec.FinishNames(spec.Finish)
                 props.Number = spec.Designation
                 Dim names As New List(Of String)
                 For Each m In Items(root.Materials)

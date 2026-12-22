@@ -28,6 +28,8 @@ Namespace KochTools
         SocketCap = 0      ' ISO 4762
         Countersunk = 1    ' ISO 10642
         Button = 2         ' ISO 7380-1
+        HexNut = 3         ' ISO 4032
+        SquareNut = 4      ' DIN 562 (thin square nut)
     End Enum
 
     Public Enum ScrewFinish
@@ -50,7 +52,14 @@ Namespace KochTools
         ''' <summary>"M3x25" - the length without ".0".</summary>
         Public ReadOnly Property Designation As String
             Get
+                If IsNut Then Return Size.Name
                 Return Size.Name & "x" & Length.ToString("0.##", CultureInfo.InvariantCulture)
+            End Get
+        End Property
+
+        Public ReadOnly Property IsNut As Boolean
+            Get
+                Return Head = HeadType.HexNut OrElse Head = HeadType.SquareNut
             End Get
         End Property
 
@@ -119,8 +128,12 @@ Namespace KochTools
             New ScrewSize("M16", 16, 2, 24, 16, 14, 8, 44),
             New ScrewSize("M20", 20, 2.5, 30, 20, 17, 10, 52)}
 
-        Public Shared ReadOnly Standards As String() = {"ISO 4762", "ISO 10642", "ISO 7380"}
-        Public Shared ReadOnly HeadNames As String() = {"Socket head cap", "Countersunk", "Button head"}
+        Public Shared ReadOnly Standards As String() = {"ISO 4762", "ISO 10642", "ISO 7380", "ISO 4032", "DIN 562"}
+        Public Shared ReadOnly HeadNames As String() = {"Socket head cap", "Countersunk", "Button head", "Hex nut", "Square nut"}
+        ''' <summary>"screw" or "" - the name of the kind already says nut.</summary>
+        Public Shared Function Noun(h As HeadType) As String
+            Return If(h = HeadType.HexNut OrElse h = HeadType.SquareNut, "", " screw")
+        End Function
 
         Public Shared Function Standard(h As HeadType) As String
             Return Standards(CInt(h))
@@ -136,12 +149,23 @@ Namespace KochTools
             {"M6", {10.5, 3.3, 4, 2.08}}, {"M8", {14, 4.4, 5, 2.6}}, {"M10", {17.5, 5.5, 6, 3.12}},
             {"M12", {21, 6.6, 8, 4.16}}, {"M16", {28, 8.8, 10, 5.2}}}
 
-        ''' <summary>{dk, k, s, t} for the head, or Nothing when the standard has no such size.</summary>
+        '                                                    s (across flats)   m (height)
+        Private Shared ReadOnly HexNut As New Dictionary(Of String, Double()) From {
+            {"M2", {4, 1.6}}, {"M2.5", {5, 2}}, {"M3", {5.5, 2.4}}, {"M4", {7, 3.2}}, {"M5", {8, 4.7}}, {"M6", {10, 5.2}},
+            {"M8", {13, 6.8}}, {"M10", {16, 8.4}}, {"M12", {18, 10.8}}, {"M16", {24, 14.8}}, {"M20", {30, 18}}}
+        Private Shared ReadOnly SquareNut As New Dictionary(Of String, Double()) From {
+            {"M2", {4, 1.2}}, {"M2.5", {5, 1.6}}, {"M3", {5.5, 1.8}}, {"M4", {7, 2.2}}, {"M5", {8, 2.7}}, {"M6", {10, 3.2}},
+            {"M8", {13, 4}}}
+
+        ''' <summary>{dk, k, s, t} for the head, or Nothing when the standard has no such size.
+        ''' For nuts: {s, m, s, 0} - width across flats and height.</summary>
         Public Shared Function HeadDims(h As HeadType, size As ScrewSize) As Double()
             Dim v As Double() = Nothing
             Select Case h
                 Case HeadType.Countersunk : If Countersunk.TryGetValue(size.Name, v) Then Return v
                 Case HeadType.Button : If ButtonHead.TryGetValue(size.Name, v) Then Return v
+                Case HeadType.HexNut : If HexNut.TryGetValue(size.Name, v) Then Return {v(0), v(1), v(0), 0}
+                Case HeadType.SquareNut : If SquareNut.TryGetValue(size.Name, v) Then Return {v(0), v(1), v(0), 0}
                 Case Else : Return {size.Dk, size.K, size.S, size.T}
             End Select
             Return Nothing
@@ -150,6 +174,8 @@ Namespace KochTools
         ''' <summary>"" when the screw can be made, else why not.</summary>
         Public Shared Function Check(spec As ScrewSpec) As String
             If HeadDims(spec.Head, spec.Size) Is Nothing Then Return spec.Size.Name & " is not in " & Standard(spec.Head) & "."
+            If spec.IsNut Then Return ""
+            If spec.Length <= 0 Then Return "Write the size with its length, like " & spec.Size.Name & "x20."
             Dim shank = If(spec.Head = HeadType.Countersunk, spec.Length - spec.K, spec.Length)
             If shank < spec.Size.D Then Return "A length of " & spec.Length.ToString(CultureInfo.InvariantCulture) & " mm is too short for " & spec.Size.Name & " " & Standard(spec.Head) & "."
             Return ""
@@ -184,13 +210,13 @@ Namespace KochTools
         Public Shared Function Parse(text As String, ByRef message As String) As ScrewSpec
             message = ""
             Dim t = If(text, "").Trim().ToUpperInvariant().Replace(",", ".")
-            Dim m = Regex.Match(t, "^M\s*(\d+(?:\.\d+)?)\s*[X×\*\-/ ]\s*(\d+(?:\.\d+)?)\s*(?:MM)?\s*(A2|A4|8\.8|12\.9)?$")
+            Dim m = Regex.Match(t, "^M\s*(\d+(?:\.\d+)?)(?:\s*[X×\*\-/ ]\s*(\d+(?:\.\d+)?)\s*(?:MM)?)?\s*(A2|A4|8\.8|12\.9)?$")
             If Not m.Success Then
-                message = "Write the size like M3x25 (thread diameter x length in mm)."
+                message = "Write the size like M3x25 (thread diameter x length in mm) - for a nut just M3."
                 Return Nothing
             End If
             Dim d = Double.Parse(m.Groups(1).Value, CultureInfo.InvariantCulture)
-            Dim l = Double.Parse(m.Groups(2).Value, CultureInfo.InvariantCulture)
+            Dim l = If(m.Groups(2).Success, Double.Parse(m.Groups(2).Value, CultureInfo.InvariantCulture), 0.0)
             Dim size As ScrewSize = Nothing
             For Each s In Sizes
                 If Math.Abs(s.D - d) < 0.001 Then size = s
@@ -199,7 +225,7 @@ Namespace KochTools
                 message = "M" & m.Groups(1).Value & " is not in the table. Sizes: " & String.Join(", ", Array.ConvertAll(Sizes, Function(x) x.Name)) & "."
                 Return Nothing
             End If
-            If l < size.D * 1.5 OrElse l > 300 Then
+            If l <> 0 AndAlso (l < size.D * 1.5 OrElse l > 300) Then
                 message = "A length of " & m.Groups(2).Value & " mm does not suit " & size.Name & "."
                 Return Nothing
             End If

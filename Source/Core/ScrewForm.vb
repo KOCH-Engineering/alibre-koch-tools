@@ -24,6 +24,7 @@ Namespace KochTools
         Private ReadOnly _assembly As Boolean
         Private ReadOnly _tiles As New Collections.Generic.List(Of Panel)
         Private ReadOnly _title As New Label
+        Private ReadOnly _hint As New Label
         Private _head As HeadType = HeadType.SocketCap
 
         Public Sub New(session As Object)
@@ -38,12 +39,12 @@ Namespace KochTools
             StartPosition = FormStartPosition.CenterParent
             BackColor = Color.White
             Font = Ui.F(9)
-            Dim w = Ui.Px(380), x = Ui.Px(16), lw = Ui.Px(110)
+            Dim w = Ui.Px(600), x = Ui.Px(16), lw = Ui.Px(110)
             _head = CType(Math.Max(0, Math.Min(_settings.LastHead, Screws.Standards.Length - 1)), HeadType)
 
             Dim y = Ui.Px(14)
             ' the standard, chosen by how the screw looks (more kinds can be added here later)
-            Dim tw = Ui.Px(108), gap = Ui.Px(8)
+            Dim tw = Ui.Px(106), gap = Ui.Px(8)
             For i = 0 To Screws.Standards.Length - 1
                 Dim idx = i
                 Dim tile As New Panel With {.Cursor = Cursors.Hand, .Tag = i}
@@ -64,8 +65,9 @@ Namespace KochTools
             _size.Font = Ui.F(11)
             _size.SetBounds(x + lw, y, Ui.Px(120), Ui.Px(26))
             Controls.Add(_size)
-            Controls.Add(New Label With {.Text = "e.g. M3x25", .ForeColor = Color.Gray, .AutoSize = True,
-                                         .Location = New Point(x + lw + Ui.Px(128), y + Ui.Px(5))})
+            _hint.ForeColor = Color.Gray : _hint.AutoSize = True
+            _hint.Location = New Point(x + lw + Ui.Px(128), y + Ui.Px(5))
+            Controls.Add(_hint)
             y += Ui.Px(36)
             Controls.Add(New Label With {.Text = "Finish", .AutoSize = True, .Location = New Point(x, y + Ui.Px(3))})
             _finish.DropDownStyle = ComboBoxStyle.DropDownList
@@ -120,7 +122,8 @@ Namespace KochTools
 
         Private Sub SelectHead(h As HeadType)
             _head = h
-            _title.Text = Screws.HeadNames(CInt(h)) & " screw, " & Screws.Standard(h)
+            _title.Text = Screws.HeadNames(CInt(h)) & Screws.Noun(h) & ", " & Screws.Standard(h)
+            _hint.Text = If(h = HeadType.HexNut OrElse h = HeadType.SquareNut, "e.g. M3", "e.g. M3x25")
             For Each t In _tiles
                 t.Invalidate()
             Next
@@ -138,28 +141,46 @@ Namespace KochTools
             Using pen As New Pen(If(chosen, Color.FromArgb(247, 147, 30), Color.FromArgb(220, 222, 226)), If(chosen, Ui.Px(2), 1))
                 g.DrawRectangle(pen, 1, 1, w - 3, h - 3)
             End Using
-            ' screw lying down: head left, shank right
-            Dim cx = w * 0.18F, cy = h * 0.36F, sh = h * 0.12F, hl = w * 0.62F
-            Using metal As New SolidBrush(Color.FromArgb(120, 126, 136)), dark As New SolidBrush(Color.FromArgb(70, 74, 82))
-                g.FillRectangle(metal, cx, cy - sh, hl, 2 * sh)
-                Using p As New Pen(Color.FromArgb(70, 74, 82), 1)
-                    For tx = cx + hl * 0.35F To cx + hl - 2 Step Math.Max(2.5F, w * 0.03F)
-                        g.DrawLine(p, tx, cy - sh, tx + 2, cy + sh)
-                    Next
-                End Using
-                Dim hh = h * 0.24F
-                Select Case CType(idx, HeadType)
-                    Case HeadType.Countersunk
-                        g.FillPolygon(dark, {New PointF(cx - h * 0.1F, cy - hh), New PointF(cx, cy - sh), New PointF(cx, cy + sh), New PointF(cx - h * 0.1F, cy + hh)})
-                    Case HeadType.Button
-                        g.FillPie(dark, cx - h * 0.14F, cy - hh, h * 0.28F, 2 * hh, 90, 180)
-                    Case Else
-                        g.FillRectangle(dark, cx - h * 0.16F, cy - hh * 0.9F, h * 0.16F, hh * 1.8F)
-                End Select
+            Using metal As New SolidBrush(Color.FromArgb(120, 126, 136)), dark As New SolidBrush(Color.FromArgb(70, 74, 82)),
+                  hole As New SolidBrush(If(chosen, Color.FromArgb(255, 246, 235), Color.FromArgb(246, 247, 249)))
+                Dim kind = CType(idx, HeadType)
+                If kind = HeadType.HexNut OrElse kind = HeadType.SquareNut Then
+                    ' nut seen from the front
+                    Dim cxN = w / 2.0F, cyN = h * 0.3F, rN = h * 0.22F
+                    If kind = HeadType.HexNut Then
+                        Dim pts(5) As PointF
+                        For i = 0 To 5
+                            Dim a = i * Math.PI / 3
+                            pts(i) = New PointF(cxN + rN * CSng(Math.Cos(a)), cyN + rN * CSng(Math.Sin(a)))
+                        Next
+                        g.FillPolygon(dark, pts)
+                    Else
+                        g.FillRectangle(dark, cxN - rN * 0.86F, cyN - rN * 0.86F, rN * 1.72F, rN * 1.72F)
+                    End If
+                    g.FillEllipse(hole, cxN - rN * 0.45F, cyN - rN * 0.45F, rN * 0.9F, rN * 0.9F)
+                Else
+                    ' screw lying down: head left, shank right
+                    Dim cx = w * 0.18F, cy = h * 0.3F, sh = h * 0.1F, hl = w * 0.62F
+                    g.FillRectangle(metal, cx, cy - sh, hl, 2 * sh)
+                    Using p As New Pen(Color.FromArgb(70, 74, 82), 1)
+                        For tx = cx + hl * 0.35F To cx + hl - 2 Step Math.Max(2.5F, w * 0.03F)
+                            g.DrawLine(p, tx, cy - sh, tx + 2, cy + sh)
+                        Next
+                    End Using
+                    Dim hh = h * 0.2F
+                    Select Case kind
+                        Case HeadType.Countersunk
+                            g.FillPolygon(dark, {New PointF(cx - h * 0.1F, cy - hh), New PointF(cx, cy - sh), New PointF(cx, cy + sh), New PointF(cx - h * 0.1F, cy + hh)})
+                        Case HeadType.Button
+                            g.FillPie(dark, cx - h * 0.14F, cy - hh, h * 0.28F, 2 * hh, 90, 180)
+                        Case Else
+                            g.FillRectangle(dark, cx - h * 0.16F, cy - hh * 0.9F, h * 0.16F, hh * 1.8F)
+                    End Select
+                End If
             End Using
             Dim cap = Screws.Standards(idx) & vbCrLf & Screws.HeadNames(idx)
             Using f = Ui.F(8.25F, If(chosen, FontStyle.Bold, FontStyle.Regular))
-                TextRenderer.DrawText(g, cap, f, New Rectangle(0, CInt(h * 0.58F), w, CInt(h * 0.42F)), Color.FromArgb(40, 40, 44),
+                TextRenderer.DrawText(g, cap, f, New Rectangle(0, CInt(h * 0.56F), w, CInt(h * 0.44F)), Color.FromArgb(40, 40, 44),
                                       TextFormatFlags.HorizontalCenter Or TextFormatFlags.Top)
             End Using
         End Sub
@@ -192,8 +213,14 @@ Namespace KochTools
             _ok.Enabled = True
             _info.ForeColor = Color.DimGray
             Dim z = s.Size
-            Dim txt = String.Format(Globalization.CultureInfo.InvariantCulture,
-                "{0}: head Ø{1} × {2}, hex {3}, pitch {4}, thread {5:0.#} mm.", s.Designation, s.Dk, s.K, s.S, z.P, s.ThreadLength)
+            Dim txt As String
+            If s.IsNut Then
+                txt = String.Format(Globalization.CultureInfo.InvariantCulture,
+                    "{0} nut: across flats {1}, height {2}, pitch {3}.", s.Designation, s.S, s.K, z.P)
+            Else
+                txt = String.Format(Globalization.CultureInfo.InvariantCulture,
+                    "{0}: head Ø{1} × {2}, hex {3}, pitch {4}, thread {5:0.#} mm.", s.Designation, s.Dk, s.K, s.S, z.P, s.ThreadLength)
+            End If
             txt &= vbCrLf & If(ScrewBuilder.IsCurrent(s), "Already made – the saved part is used.", "New – it is made and saved once.")
             _info.Text = txt
         End Sub
