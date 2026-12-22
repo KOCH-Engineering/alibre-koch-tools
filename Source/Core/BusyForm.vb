@@ -106,26 +106,6 @@ Namespace KochTools
             AddHandler keep.Tick, Sub()
                                       ' top of the topmost windows, without taking the focus (no TopMost on/off: that let it drop)
                                       SetWindowPos(f.Handle, HWND_TOPMOST, 0, 0, 0, 0, &H1 Or &H2 Or &H10 Or &H40)
-                                      ' what is on top of it? (logged once - to find out what hides it)
-                                      Try
-                                          Dim c = f.PointToScreen(New Point(f.ClientSize.Width \ 2, f.ClientSize.Height \ 2))
-                                          Dim top = GetAncestor(WindowFromPoint(c), 2)
-                                          If Not _covered AndAlso (top <> f.Handle OrElse Not IsWindowVisible(f.Handle)) Then
-                                              _covered = True
-                                              Dim sb As New System.Text.StringBuilder(256)
-                                              GetWindowText(top, sb, 256)
-                                              Plugin.Log("Wait window covered by '" & sb.ToString() & "' (visible=" & IsWindowVisible(f.Handle) & ")")
-                                          End If
-                                      Catch
-                                      End Try
-                                      ' once a second: how the window is (to find out why it is not seen - remove when solved)
-                                      If ticks Mod 10 = 0 Then
-                                          Try
-                                              Plugin.Log(String.Format("Wait window {0:0.0} s: visible={1} minimized={2} at {3} in front: '{4}' done={5} part windows={6}",
-                                                         ticks / 10.0, IsWindowVisible(f.Handle), IsIconic(f.Handle), f.Bounds, TitleOf(GetForegroundWindow()), _done, WindowsOf(WaitForGone)))
-                                          Catch
-                                          End Try
-                                      End If
                                       ticks += 1
                                       If ticks Mod 3 <> 0 Then Return
                                       If Not _done Then Return
@@ -143,7 +123,7 @@ Namespace KochTools
                                   End Sub
             keep.Start()
             _form = f
-            AddHandler f.FormClosed, Sub(s2, e2) Plugin.Log("Wait window closed (" & e2.CloseReason.ToString() & ") after " & (ticks / 10.0).ToString("0.0") & " s")
+            AddHandler f.FormClosed, Sub(s2, e2) Plugin.Log("Wait window closed after " & (ticks / 10.0).ToString("0.0", Globalization.CultureInfo.InvariantCulture) & " s")
             Application.Run(f)
             keep.Dispose()
         End Sub
