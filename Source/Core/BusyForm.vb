@@ -31,6 +31,16 @@ Namespace KochTools
         <DllImport("user32.dll")> Private Shared Function IsWindowVisible(hWnd As IntPtr) As Boolean
         End Function
         Private Shared ReadOnly HWND_TOPMOST As New IntPtr(-1)
+        <DllImport("user32.dll")> Private Shared Function GetForegroundWindow() As IntPtr
+        End Function
+        <DllImport("user32.dll")> Private Shared Function IsIconic(hWnd As IntPtr) As Boolean
+        End Function
+
+        Private Shared Function TitleOf(h As IntPtr) As String
+            Dim sb As New System.Text.StringBuilder(256)
+            GetWindowText(h, sb, 256)
+            Return sb.ToString()
+        End Function
         Private _covered As Boolean        ' logged once, to see what hides the window
 
         Private _done As Boolean           ' set by Dispose: the add-on's own work is over
@@ -85,6 +95,14 @@ Namespace KochTools
                                           End If
                                       Catch
                                       End Try
+                                      ' once a second: how the window is (to find out why it is not seen - remove when solved)
+                                      If ticks Mod 10 = 0 Then
+                                          Try
+                                              Plugin.Log(String.Format("Wait window {0:0.0} s: visible={1} minimized={2} at {3} in front: '{4}' done={5}",
+                                                         ticks / 10.0, IsWindowVisible(f.Handle), IsIconic(f.Handle), f.Bounds, TitleOf(GetForegroundWindow()), _done))
+                                          Catch
+                                          End Try
+                                      End If
                                       ticks += 1
                                       If ticks Mod 3 <> 0 Then Return
                                       If Not _done Then Return
@@ -100,6 +118,7 @@ Namespace KochTools
                                   End Sub
             keep.Start()
             _form = f
+            AddHandler f.FormClosed, Sub(s2, e2) Plugin.Log("Wait window closed (" & e2.CloseReason.ToString() & ") after " & (ticks / 10.0).ToString("0.0") & " s")
             Application.Run(f)
             keep.Dispose()
         End Sub
