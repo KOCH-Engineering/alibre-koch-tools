@@ -20,6 +20,19 @@ Namespace KochTools
                                                                             flags As Integer, timeout As Integer, ByRef result As IntPtr) As IntPtr
         End Function
 
+        <DllImport("user32.dll")> Private Shared Function SetWindowPos(hWnd As IntPtr, after As IntPtr, x As Integer, y As Integer, cx As Integer, cy As Integer, flags As Integer) As Boolean
+        End Function
+        <DllImport("user32.dll")> Private Shared Function WindowFromPoint(p As Point) As IntPtr
+        End Function
+        <DllImport("user32.dll")> Private Shared Function GetAncestor(hWnd As IntPtr, flags As Integer) As IntPtr
+        End Function
+        <DllImport("user32.dll", CharSet:=CharSet.Unicode)> Private Shared Function GetWindowText(hWnd As IntPtr, sb As System.Text.StringBuilder, n As Integer) As Integer
+        End Function
+        <DllImport("user32.dll")> Private Shared Function IsWindowVisible(hWnd As IntPtr) As Boolean
+        End Function
+        Private Shared ReadOnly HWND_TOPMOST As New IntPtr(-1)
+        Private _covered As Boolean        ' logged once, to see what hides the window
+
         Private _done As Boolean           ' set by Dispose: the add-on's own work is over
         Private _doneAt As DateTime
         Private _answers As Integer        ' Alibre's window answered quickly this many times in a row
@@ -55,10 +68,25 @@ Namespace KochTools
             ' stays on top, also when Alibre opens the new part's window - and when the add-on is done, it waits
             ' until Alibre itself has finished (closing the part window, drawing the screw in the assembly):
             ' Alibre's window must answer at once three times in a row, at most 30 s
-            Dim keep As New System.Windows.Forms.Timer With {.Interval = 300}
+            Dim keep As New System.Windows.Forms.Timer With {.Interval = 100}
+            Dim ticks = 0
             AddHandler keep.Tick, Sub()
-                                      f.TopMost = False
-                                      f.TopMost = True
+                                      ' top of the topmost windows, without taking the focus (no TopMost on/off: that let it drop)
+                                      SetWindowPos(f.Handle, HWND_TOPMOST, 0, 0, 0, 0, &H1 Or &H2 Or &H10 Or &H40)
+                                      ' what is on top of it? (logged once - to find out what hides it)
+                                      Try
+                                          Dim c = f.PointToScreen(New Point(f.ClientSize.Width \ 2, f.ClientSize.Height \ 2))
+                                          Dim top = GetAncestor(WindowFromPoint(c), 2)
+                                          If Not _covered AndAlso (top <> f.Handle OrElse Not IsWindowVisible(f.Handle)) Then
+                                              _covered = True
+                                              Dim sb As New System.Text.StringBuilder(256)
+                                              GetWindowText(top, sb, 256)
+                                              Plugin.Log("Wait window covered by '" & sb.ToString() & "' (visible=" & IsWindowVisible(f.Handle) & ")")
+                                          End If
+                                      Catch
+                                      End Try
+                                      ticks += 1
+                                      If ticks Mod 3 <> 0 Then Return
                                       If Not _done Then Return
                                       Dim r As IntPtr
                                       Dim ok = _owner = IntPtr.Zero OrElse

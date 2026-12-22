@@ -92,22 +92,13 @@ Namespace KochTools
                         IO.File.Delete(file)
                         Plugin.Log("Screw " & spec.PartName & " was made by an older build - making it again")
                     End If
-                    ' in an assembly: first out of sight; if Alibre's helical cut refuses that (it did on Alibre 29),
-                    ' in its own window - then saved, closed again and inserted
+                    ' made in its own window, saved - and in an assembly closed again and inserted
                     Dim part As Object = Nothing
                     busy = New BusyForm(owner, "Making " & spec.PartName & " …",
                                         "The first time a size is made takes a few seconds - please wait." & vbCrLf &
                                         "After that it is used again at once.")
                     If True Then
-                        If isAssembly Then
-                            Try
-                                part = Build(root, spec, False)
-                                Plugin.Log("Screw made out of sight")
-                            Catch ex As Exception
-                                Plugin.Log("Out of sight it failed (" & ex.Message & ") - making it in its own window")
-                                part = Nothing
-                            End Try
-                        End If
+                        ' always in its own window: out of sight, Alibre's helical cut fails (measured on Alibre 29.1)
                         If part Is Nothing Then part = Build(root, spec, True)
                         busy.Bring()
                         SaveTo(part, file, spec.PartName)
