@@ -1,7 +1,8 @@
 # KOCH Tools – TODO
 
 ## Screw
-- Verify on Alibre 29: units (cm), revolve angle, socket side, helix direction (right-hand), material names – see addon.log.
+- Verified on Alibre 29 (2026-12-22): lengths in cm, revolve angle in radians, socket from the top, helical cut needs the part in its own window and a reference line in the profile sketch as axis, material "Stainless steel (18Cr-8Ni)" found. Still to check: right-hand thread.
+- With Alibre Safe, SaveAs to a Windows folder is refused - SaveAll is used. When the assembly is saved, Alibre copies the screw into the project in Safe (FILE->SAFE). Better: save screws once in a Safe library (e.g. Alibre Safe/Libraries/KOCH Screws) - find out whether AlibreX can save there.
 - Hexagon socket: cone at the bottom (118°) and a small chamfer at the top.
 - Other heads later: ISO 10642 countersunk, ISO 7380 button head; nuts (ISO 4032), washers (ISO 7089), heat-set inserts.
 
