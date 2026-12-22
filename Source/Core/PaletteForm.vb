@@ -54,6 +54,14 @@ Namespace KochTools
                 _patches(i) = New Panel With {.Cursor = Cursors.Hand}
                 _patches(i).SetBounds(left - x + i * (size + gap), (back.Height - size) \ 2, size, size)
                 AddHandler _patches(i).Click, Sub() Answer(idx)
+                ' the same thin dark frame on every square, so you see where the three are - the grey ones are
+                ' exactly the background's grey
+                AddHandler _patches(i).Paint, Sub(sn, pe)
+                                                   Dim pnl = CType(sn, Panel)
+                                                   Using pen As New Pen(Color.FromArgb(60, 60, 60), Ui.Px(2))
+                                                       pe.Graphics.DrawRectangle(pen, Ui.Px(1), Ui.Px(1), pnl.Width - Ui.Px(2), pnl.Height - Ui.Px(2))
+                                                   End Using
+                                               End Sub
                 back.Controls.Add(_patches(i))
             Next
             Controls.Add(back)
@@ -117,6 +125,7 @@ Namespace KochTools
             Dim grey = Palette.Shifted(t(0), 0)
             For i = 0 To 2
                 _patches(i).BackColor = If(i = _odd, odd, grey)
+                _patches(i).Invalidate()
             Next
         End Sub
 
