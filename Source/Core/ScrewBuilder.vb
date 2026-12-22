@@ -219,7 +219,7 @@ Namespace KochTools
                 props.Description = "Socket head cap screw ISO 4762 " & spec.Designation & " " & ScrewSpec.FinishNames(spec.Finish)
                 props.Number = spec.Designation
                 Dim names As New List(Of String)
-                For Each m In root.Materials
+                For Each m In Items(root.Materials)
                     names.Add(CStr(m.Name))
                 Next
                 Dim pick = ""
@@ -241,19 +241,39 @@ Namespace KochTools
         ' ---------------------------------------------------------------- helpers
 
         Private Shared Function Plane(part As Object, key As String) As Object
-            For Each p In part.DesignPlanes
+            For Each p In Items(part.DesignPlanes)
                 Dim n = CStr(p.Name).ToUpperInvariant().Replace("-", "").Replace(" ", "")
                 If n.StartsWith(key & "PLANE") OrElse n = key Then Return p
             Next
-            Throw New InvalidOperationException("The " & key & " plane was not found.")
+            Throw New InvalidOperationException("The " & key & " plane was not found among: " & String.Join(", ", Items(part.DesignPlanes).ConvertAll(Function(x) CStr(x.Name))))
         End Function
 
         Private Shared Function Axis(part As Object, key As String) As Object
-            For Each a In part.DesignAxes
+            For Each a In Items(part.DesignAxes)
                 Dim n = CStr(a.Name).ToUpperInvariant().Replace("-", "").Replace(" ", "")
                 If n.StartsWith(key & "AXIS") OrElse n = key Then Return a
             Next
-            Throw New InvalidOperationException("The " & key & " axis was not found.")
+            Throw New InvalidOperationException("The " & key & " axis was not found among: " & String.Join(", ", Items(part.DesignAxes).ConvertAll(Function(x) CStr(x.Name))))
+        End Function
+
+        ''' <summary>The members of an Alibre collection. Some (DesignPlanes ...) cannot be walked with For Each,
+        ''' so they are read with Count and Item - 0- or 1-based, whichever the collection uses.</summary>
+        Private Shared Function Items(coll As Object) As List(Of Object)
+            Dim list As New List(Of Object)
+            Dim n = CInt(coll.Count)
+            Dim first = 0
+            Try
+                If coll.Item(0) Is Nothing Then first = 1
+            Catch
+                first = 1
+            End Try
+            For i = first To n - 1 + first
+                Try
+                    list.Add(coll.Item(i))
+                Catch
+                End Try
+            Next
+            Return list
         End Function
 
         ''' <summary>A closed polygon in sketch coordinates (mm).</summary>
