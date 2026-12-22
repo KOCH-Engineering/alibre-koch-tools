@@ -83,8 +83,22 @@ Namespace KochTools
         ' ---------------------------------------------------------------- the part
 
         Private Shared Function Build(root As Object, spec As ScrewSpec, openEditor As Boolean) As Object
-            Dim z = spec.Size
             Dim part = root.CreateEmptyPartEx(spec.PartName, False, openEditor)
+            Try
+                Make(root, part, spec)
+            Catch
+                ' a half-made screw is not left open (nothing was saved)
+                Try
+                    part.Close(False)
+                Catch
+                End Try
+                Throw
+            End Try
+            Return part
+        End Function
+
+        Private Shared Sub Make(root As Object, part As Object, spec As ScrewSpec)
+            Dim z = spec.Size
             Dim xy = Plane(part, "XY")
             Dim zx = Plane(part, "ZX")
             Dim yAxis = Axis(part, "Y")
@@ -101,7 +115,7 @@ Namespace KochTools
             Polygon(sk, pts)
             Dim expect = RevolvedVolume(pts)
             Dim body As Object = Nothing
-            For Each angle In New Object() {360.0, 2 * Math.PI}
+            For Each angle In New Object() {2 * Math.PI, 360.0}
                 Try
                     body = part.Features.AddRevolvedBoss(sk, Nothing, yAxis, angle, "Body")
                     Dim v = Volume(part)
@@ -143,8 +157,7 @@ Namespace KochTools
             If spec.Modelled Then Thread(part, xy, yAxis, spec)
 
             Finish(root, part, spec)
-            Return part
-        End Function
+        End Sub
 
         Private Shared Sub Thread(part As Object, xy As Object, yAxis As Object, spec As ScrewSpec)
             Dim z = spec.Size
@@ -168,10 +181,19 @@ Namespace KochTools
             For Each combo In New Boolean()() {New Boolean() {True, False}, New Boolean() {True, True}, New Boolean() {False, False}, New Boolean() {False, True}}
                 Dim sk = part.Sketches.AddSketch(Nothing, xy, "Thread profile")
                 Polygon(sk, prof)
+                ' the helix turns about a reference line in the profile's own sketch (as in Alibre's Helical Cut)
+                Dim axisLine As Object = Nothing
+                sk.BeginChange()
+                Try
+                    axisLine = sk.Figures.AddLine(0.0, (y0 - p) * U, 0.0, (y0 + spec.ThreadLength + 2 * p) * U)
+                    axisLine.IsReference = True
+                Finally
+                    sk.EndChange()
+                End Try
                 Dim before = Volume(part)
                 Dim f As Object = Nothing
                 Try
-                    f = part.Features.AddHelicalCutout(sk, combo(0), yAxis, AD_HEIGHT_PITCH, cfg.HelixClockwise, combo(1),
+                    f = part.Features.AddHelicalCutout(sk, combo(0), axisLine, AD_HEIGHT_PITCH, cfg.HelixClockwise, combo(1),
                                                        height, p * U, turns, AD_CONSTANT, 1.0, p * U, 0.0,
                                                        AD_NATURAL, 0.0, 0.0, AD_NATURAL, 0.0, 0.0,
                                                        "Thread " & z.Name & "x" & p.ToString(Globalization.CultureInfo.InvariantCulture),
