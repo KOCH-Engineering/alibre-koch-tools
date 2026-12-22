@@ -4,15 +4,17 @@ Small tools for Alibre Design – colour palette helper and screw generator and 
 
 Free and open source (MIT) from **KOCH Engineering**, Henrik J. Koch, Denmark.
 
-## Screw
+## Screws and nuts
 
-**Add-on › KOCH Tools › Screw…** – type a size like `M3x25`, choose the finish and click **Make** (or **Insert** in an assembly).
+**Add-on › KOCH Tools › Screws and nuts…** – choose the kind by its picture, then size and length from lists that hold only what exists, and click **Make** (or **Insert** in an assembly).
 
-- Socket head cap screw, ISO 4762, M2 – M20
-- **Modelled thread** – a true ISO metric profile (ISO 68-1) cut along a helix, not a cosmetic thread
+- Screws: socket head cap ISO 4762, countersunk ISO 10642, button head ISO 7380
+- Nuts: hex nut ISO 4032, thin hex nut ISO 4035 (as Prusa's M3n), thin square nut DIN 562 (as Prusa's M3nS)
+- **Modelled thread** – a true ISO metric profile (ISO 68-1) cut along a helix, not a cosmetic thread; nuts get the matching internal thread
+- Lengths you can buy (the trade's DIN 912 range, e.g. M3 up to 60 mm); a length outside the ISO table itself is marked
 - Material and colour: steel 12.9 black, stainless A2 / A4, steel 8.8 zinc plated
-- Built the way you would build it yourself: a revolved body, a hexagon socket and a helical cut – the features are in the design tree
-- Each size is made **once** and saved in `Documents\KOCH Tools\Screws`; after that the saved part is used. Several screws in an assembly are copies of the same part.
+- Built the way you would build it yourself – the features are in the design tree
+- Each size is made **once** and saved in `Documents\KOCH Tools\Screws`; after that the saved part is used. Several in an assembly are copies of the same part.
 
 ## Colour palette
 

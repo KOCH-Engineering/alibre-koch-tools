@@ -7,12 +7,13 @@ https://github.com/KOCH-Engineering/alibre-koch-tools
 
 Small tools for Alibre Design - and more to come.
 
-SCREW  (Add-on > KOCH Tools > Screw...)
-Type a size like M3x25, choose the finish and click Make (or Insert in an
-assembly). You get a socket head cap screw (ISO 4762) with a modelled ISO
-metric thread, material and colour. Each size is made once and saved in
-Documents\KOCH Tools\Screws - later it is used again, and several screws in
-an assembly are copies of the same part.
+SCREWS AND NUTS  (Add-on > KOCH Tools > Screws and nuts...)
+Choose the kind by its picture (ISO 4762, 10642, 7380 screws; ISO 4032,
+4035 and DIN 562 nuts), then size and length from the lists, and click Make
+(or Insert in an assembly). You get the part with a modelled ISO metric
+thread, material and colour. Each size is made once and saved in
+Documents\KOCH Tools\Screws - later it is used again, and several in an
+assembly are copies of the same part.
 
 COLOUR PALETTE  (Add-on > KOCH Tools > Colour palette...)
 A short test (about a minute) that suggests one of Alibre's colour palettes

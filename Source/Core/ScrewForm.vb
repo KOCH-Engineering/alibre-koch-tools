@@ -35,7 +35,7 @@ Namespace KochTools
             Catch
             End Try
             Ui.Refresh(300)
-            Text = "KOCH Tools – Screw"
+            Text = "KOCH Tools – Screws and nuts"
             FormBorderStyle = FormBorderStyle.FixedDialog
             MaximizeBox = False : MinimizeBox = False : ShowInTaskbar = False
             StartPosition = FormStartPosition.CenterParent

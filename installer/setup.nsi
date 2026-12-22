@@ -53,7 +53,7 @@ VIAddVersionKey "Comments" "Developed by ${PUBLISHER} (Henrik J. Koch, Denmark)"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "KOCH Tools for Alibre Design"
 !define MUI_WELCOMEPAGE_TEXT "KOCH Engineering - Henrik J. Koch - Denmark - © ${CYEARS}$\r$\nBuilt with Claude (Anthropic).$\r$\n$\r$\nSmall tools for Alibre Design: a screw generator with modelled ISO thread and a colour palette helper - and more to come.$\r$\n$\r$\nRequires Alibre Design (64-bit).$\r$\n$\r$\nPlease close Alibre Design before you continue."
-!define MUI_FINISHPAGE_TEXT "KOCH Tools is installed. Thank you for using a tool from KOCH Engineering.$\r$\n$\r$\nStart Alibre Design and click Add-on > KOCH Tools > Screw... or Colour palette..."
+!define MUI_FINISHPAGE_TEXT "KOCH Tools is installed. Thank you for using a tool from KOCH Engineering.$\r$\n$\r$\nStart Alibre Design and click Add-on > KOCH Tools > Screws and nuts... or Colour palette..."
 !define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\README.txt"
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "Show README"
 !define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED

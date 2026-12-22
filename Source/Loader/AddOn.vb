@@ -141,7 +141,7 @@ Namespace AlibreAddOnAssembly
         Public Function MenuItemText(menuId As Integer) As String Implements IAlibreAddOn.MenuItemText
             Select Case menuId
                 Case ROOT_ID : Return "KOCH Tools"
-                Case CMD_SCREW : Return "Screw…"
+                Case CMD_SCREW : Return "Screws and nuts…"
                 Case CMD_PALETTE : Return "Colour palette…"
                 Case CMD_ABOUT : Return "About…"
                 Case Else : Return String.Empty
@@ -150,7 +150,7 @@ Namespace AlibreAddOnAssembly
 
         Public Function MenuItemToolTip(menuId As Integer) As String Implements IAlibreAddOn.MenuItemToolTip
             Select Case menuId
-                Case CMD_SCREW : Return "Make a socket head cap screw (ISO 4762) with modelled thread - e.g. M3x25"
+                Case CMD_SCREW : Return "Screws (ISO 4762, 10642, 7380) and nuts (ISO 4032, 4035, DIN 562) with modelled thread"
                 Case CMD_PALETTE : Return "A short colour test that suggests one of Alibre's colour palettes"
                 Case CMD_ABOUT : Return "KOCH Engineering · Henrik J. Koch · Denmark"
                 Case Else : Return "KOCH Engineering"
