@@ -59,6 +59,36 @@ Namespace KochTools
             Return Names(weakest)
         End Function
 
+        ''' <summary>Switches Alibre to a palette now, the way its palette button does: Alibre's look is a DevExpress
+        ''' skin with its own colour palettes, so the skin keeps its name and gets the palette. Returns "" or why not.
+        ''' (Measured target: Alibre 29.1 registers the palettes in com.alibre.app.Client.registerColorPalette.)</summary>
+        Public Shared Function Apply(name As String) As String
+            Try
+                Dim t As Type = Nothing
+                For Each asm In AppDomain.CurrentDomain.GetAssemblies()
+                    If Not asm.GetName().Name.StartsWith("DevExpress.Utils", StringComparison.OrdinalIgnoreCase) Then Continue For
+                    t = asm.GetType("DevExpress.LookAndFeel.UserLookAndFeel")
+                    If t IsNot Nothing Then Exit For
+                Next
+                If t Is Nothing Then Return "Alibre's look could not be found."
+                Dim laf = t.GetProperty("Default", Reflection.BindingFlags.Public Or Reflection.BindingFlags.Static).GetValue(Nothing)
+                Dim skin = CStr(t.GetProperty("SkinName").GetValue(laf))
+                Dim before = ""
+                Dim pp = t.GetProperty("ActiveSvgPaletteName")
+                If pp IsNot Nothing Then before = CStr(pp.GetValue(laf))
+                Dim m = t.GetMethod("SetSkinStyle", {GetType(String), GetType(String)})
+                If m Is Nothing Then Return "Alibre's look cannot be changed from here."
+                m.Invoke(laf, New Object() {skin, name})
+                Dim after = If(pp IsNot Nothing, CStr(pp.GetValue(laf)), "?")
+                Plugin.Log("Palette set: skin '" & skin & "', palette '" & before & "' -> '" & after & "'")
+                If pp IsNot Nothing AndAlso Not String.Equals(after, name, StringComparison.OrdinalIgnoreCase) Then Return "Alibre kept its palette."
+                Return ""
+            Catch ex As Exception
+                Plugin.Log("Setting the palette failed: " & ex.ToString())
+                Return ex.Message
+            End Try
+        End Function
+
         ''' <summary>The palette Alibre uses now ("Dark Mode", "Protanopia" ...), read from Alibre's user profile; "" if unknown.
         ''' Only read - Alibre writes the file itself when it closes.</summary>
         Public Shared Function Current() As String

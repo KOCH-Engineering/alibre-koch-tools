@@ -19,6 +19,7 @@ Namespace KochTools
         Private ReadOnly _patches(2) As Panel
         Private ReadOnly _next As New Button
         Private ReadOnly _close As New Button
+        Private ReadOnly _use As New Button
         Private ReadOnly _rnd As New Random()
         Private _trials As List(Of Integer())     ' {axis, level index}
         Private _n As Integer = -1
@@ -73,6 +74,10 @@ Namespace KochTools
             _close.Text = "Close"
             _close.DialogResult = DialogResult.Cancel
             _close.SetBounds(w - x - Ui.Px(104), ClientSize.Height - Ui.Px(48), Ui.Px(104), Ui.Px(32))
+            _use.SetBounds(x, ClientSize.Height - Ui.Px(48), Ui.Px(190), Ui.Px(32))
+            _use.Visible = False
+            AddHandler _use.Click, AddressOf OnUse
+            Controls.Add(_use)
             Controls.Add(_close)
             CancelButton = _close
             ShowIntro()
@@ -108,6 +113,7 @@ Namespace KochTools
                     _trials.AddRange(round)
                 Next
                 _n = 0
+                _use.Visible = False
                 _text.Height = Ui.Px(90)
                 _next.Visible = False
                 TestArea.Visible = True
@@ -154,7 +160,7 @@ Namespace KochTools
                 t &= "The test points to the palette you have chosen."
             Else
                 _title.Text = "Suggestion: " & pick
-                t &= "Click the palette button at the top right of Alibre's title bar and choose " & pick & ". " &
+                t &= "Click Use " & pick & " below - or choose it yourself with the palette button at the top right of Alibre's title bar. " &
                      "Use it for a few days and see if selected faces, the edge under the mouse and sketch states are easier to tell apart." &
                      vbCrLf & vbCrLf & "You can always go back" & If(_current = "", ".", " to " & _current & ".")
             End If
@@ -163,6 +169,28 @@ Namespace KochTools
             _text.Text = t
             _next.Text = "Test again"
             _next.Visible = True
+            ' switch Alibre to the suggested palette - only when the user clicks it
+            If pick <> "" AndAlso pick <> _current Then
+                _use.Text = "Use " & pick
+                _use.Tag = pick
+                _use.Enabled = True
+                _use.Visible = True
+            End If
+        End Sub
+
+        Private Sub OnUse(sender As Object, e As EventArgs)
+            Dim pick = CStr(_use.Tag)
+            Dim why = Palette.Apply(pick)
+            If why = "" Then
+                _use.Text = "✓ Alibre uses " & pick
+                _use.Enabled = False
+                _text.Text &= vbCrLf & vbCrLf & "Alibre now uses " & pick & ". " &
+                              "To go back, choose another palette with the palette button in Alibre's title bar."
+            Else
+                MessageBox.Show(Me, "The palette could not be switched (" & why & ")." & vbCrLf & vbCrLf &
+                                "Choose " & pick & " with the palette button at the top right of Alibre's title bar.",
+                                Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
+            End If
         End Sub
     End Class
 
