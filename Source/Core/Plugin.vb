@@ -43,6 +43,10 @@ Namespace KochTools
                 Updater.Start("KOCH Tools", "alibre-koch-tools", "KOCH-Tools-Setup-", Version, logIt, 40000, IO.Path.Combine(installFolder, "KochTools.ico"), reloadIt)
             Catch
             End Try
+            Try
+                ReportUpload.SendKeptLater("KOCH Tools", logIt, 90000)   ' reports that could not be sent before
+            Catch
+            End Try
             _watch = New CoreWatch(installFolder, "KochTools.Core.dll", reloadIt, AddressOf Log)
             ' Dark Mode Deuteranopia / Protanopia / Tritanopia in Alibre's own palette list - and chosen again at start if it
             ' was the user's (Alibre looks for it before the add-on has added it, and ends half-way: white texts)

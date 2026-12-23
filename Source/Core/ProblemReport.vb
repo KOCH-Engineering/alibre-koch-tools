@@ -36,7 +36,6 @@ Namespace KochTools
         Private ReadOnly _email As TextBox
         Private ReadOnly _send As Button
 
-        Private Const ReportUrl As String = "https://koch-engineering.com/report/index.php"
 
         ''' <summary>Shows the report window. files: logs and settings to include (missing ones are skipped).</summary>
         Public Shared Sub ShowFor(owner As IWin32Window, product As String, version As String, files As IEnumerable(Of String))
@@ -137,14 +136,14 @@ Namespace KochTools
                 {"note", _note.Text.Trim()}, {"alibre", AlibreName()}, {"windows", WindowsName()}}
             Dim result As String = Nothing, problem As String = Nothing
             Try
-                result = Await Threading.Tasks.Task.Run(Function() ReportUpload.Upload(ReportUrl, zipPath, fields, AddressOf LogLine))
+                result = Await Threading.Tasks.Task.Run(Function() ReportUpload.Send(ReportUpload.Url, zipPath, fields, AddressOf LogLine))
             Catch ex As Exception
                 problem = ex.Message
                 LogLine("Report step: sending failed - " & ex.GetType().Name & ": " & ex.Message)
             End Try
             UseWaitCursor = False
-            Dim id = If(result Is Nothing, "", Regex.Match(result, """id""\s*:\s*""([0-9A-Za-z-]+)""").Groups(1).Value)
-            If id <> "" AndAlso result.Contains("""ok"":true") Then
+            Dim id = ReportUpload.SentId(result)
+            If id <> "" Then
                 _sent = True
                 LogLine("Report sent: number " & id & ", e-mailed on by the server: " & If(result.Contains("""mailed"":true"), "yes", "no") & ", copy in " & zipPath)
                 Hide()
@@ -165,11 +164,24 @@ Namespace KochTools
                 problem = If(m.Success, m.Groups(1).Value, "no answer from the server")
             End If
             LogLine("Report could not be sent (" & problem & "), copy in " & zipPath)
-            ' could not send: the old way - an e-mail the user attaches the zip to
-            MessageBox.Show(Me, "The report could not be sent (" & problem & ")." & vbCrLf & vbCrLf &
-                                "It is saved - please e-mail it instead. Your e-mail program opens next.",
-                            Text, MessageBoxButtons.OK, MessageBoxIcon.Warning)
-            MailIt(zipPath)
+            ' kept and sent again by itself at the next Alibre start - no e-mail program needed
+            ReportUpload.Keep(zipPath, fields, AddressOf LogLine)
+            _sent = True
+            Hide()
+            Using top As New Form With {.TopMost = True, .ShowInTaskbar = False, .StartPosition = FormStartPosition.CenterScreen,
+                                        .Size = New Size(1, 1), .FormBorderStyle = FormBorderStyle.None, .Opacity = 0}
+                top.Show()
+                If MessageBox.Show(top, "The report could not be sent just now (" & problem & ")." & vbCrLf & vbCrLf &
+                                   "It is kept and sent by itself the next time Alibre Design starts - you need not do anything." & vbCrLf & vbCrLf &
+                                   "Would you rather e-mail it now?",
+                                   "Report a problem - " & _product, MessageBoxButtons.YesNo, MessageBoxIcon.Information) = DialogResult.Yes Then
+                    LogLine("Report step: the user e-mails it")
+                    MailIt(zipPath)
+                    Return
+                End If
+            End Using
+            DialogResult = DialogResult.OK
+            Close()
         End Sub
 
         Private Shared Function AlibreName() As String
@@ -453,14 +465,40 @@ Namespace KochTools
         End Function
     End Class
 
-    ''' <summary>Sends a report to the server - apart from the window, so it can be tested on its own (tests/ReportUpload).</summary>
+    ''' <summary>Sends a report to the server - apart from the window, so it can be tested on its own (tests/ReportUpload).
+    ''' Like a space probe: every step in the log, the server told first that a report is coming ("hello", so a send
+    ''' that breaks off still shows on the server), and a report that could not be sent is kept and sent again at the
+    ''' next Alibre start.</summary>
     Friend Module ReportUpload
 
-        ' multipart/form-data POST of the zip and the fields; returns the server's JSON answer (also for 4xx answers)
-        Public Function Upload(url As String, zipPath As String, fields As Dictionary(Of String, String), log As Action(Of String)) As String
+        Public Const Url As String = "https://koch-engineering.com/report/index.php"
+        Private Const MaxTries As Integer = 10
+        Private Const KeepDays As Integer = 30
+
+        ''' <summary>Reports that could not be sent yet - one zip and one .txt with its fields each, all add-ons together.</summary>
+        Public ReadOnly Property KeptFolder As String
+            Get
+                Return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "KOCH Engineering reports", "Not sent yet")
+            End Get
+        End Property
+
+        ''' <summary>The report's number, made here so the server can match the "hello" and the report.</summary>
+        Public Function NewId() As String
+            Return DateTime.Now.ToString("yyyyMMdd-HHmmss", Globalization.CultureInfo.InvariantCulture) & "-" & Guid.NewGuid().ToString("N").Substring(0, 6)
+        End Function
+
+        ''' <summary>The report number in the server's answer when it was saved, else "".</summary>
+        Public Function SentId(answer As String) As String
+            If answer Is Nothing OrElse Not answer.Contains("""ok"":true") Then Return ""
+            Return Regex.Match(answer, """id""\s*:\s*""([0-9A-Za-z-]+)""").Groups(1).Value
+        End Function
+
+        ''' <summary>"hello", then the report. Returns the server's answer to the report; throws when it can't be sent.</summary>
+        Public Function Send(serverUrl As String, zipPath As String, fields As Dictionary(Of String, String), log As Action(Of String)) As String
             ServicePointManager.SecurityProtocol = ServicePointManager.SecurityProtocol Or SecurityProtocolType.Tls12
-            ' each step in the log, so a report that never arrives shows where it stopped (Parallels on a Mac, 2026-12-21)
-            Dim uri As New Uri(url)
+            If Not fields.ContainsKey("rid") Then fields("rid") = NewId()
+            Dim rid = fields("rid")
+            Dim uri As New Uri(serverUrl)
             Try
                 Dim ips = Dns.GetHostAddresses(uri.Host)
                 log("Report step: server " & uri.Host & " found (" & String.Join(", ", ips.Select(Function(a) a.ToString()).Take(2)) & ")")
@@ -472,9 +510,40 @@ Namespace KochTools
                 If px IsNot Nothing AndAlso px <> uri Then log("Report step: Windows sends it through a proxy (" & px.Host & ")")
             Catch
             End Try
+            ' 1. hello - a failed hello does not stop the report itself (an older server answers it with an error)
+            Dim size = New FileInfo(zipPath).Length
+            Try
+                Dim hello = Post(serverUrl, New Dictionary(Of String, String) From {
+                    {"action", "hello"}, {"rid", rid}, {"product", Val(fields, "product")}, {"version", Val(fields, "version")}, {"size", size.ToString()}},
+                    Nothing, log, "hello")
+                log("Report step: server told a report is coming (number " & rid & ")" & If(hello.Contains("""hello"""), "", " - no hello from this server: " & Brief(hello)))
+            Catch ex As Exception
+                log("Report step: hello failed - " & ex.GetType().Name & ": " & ex.Message)
+                Throw
+            End Try
+            ' 2. the report
+            Return Post(serverUrl, fields, zipPath, log, "report")
+        End Function
+
+        Private Function Val(d As Dictionary(Of String, String), k As String) As String
+            Dim v As String = Nothing
+            Return If(d.TryGetValue(k, v), v, "")
+        End Function
+
+        Private Function Brief(s As String) As String
+            s = If(s, "").Replace(vbCr, " ").Replace(vbLf, " ")
+            Return If(s.Length > 120, s.Substring(0, 120) & "...", s)
+        End Function
+
+        Private Function Secs(started As DateTime) As String
+            Return (DateTime.Now - started).TotalSeconds.ToString("0.0", Globalization.CultureInfo.InvariantCulture) & " s"
+        End Function
+
+        ''' <summary>multipart/form-data POST of the fields and, if given, the zip. Returns the server's JSON answer (also for 4xx).</summary>
+        Private Function Post(serverUrl As String, fields As Dictionary(Of String, String), zipPath As String, log As Action(Of String), what As String) As String
             Dim started = DateTime.Now
             Dim boundary = "koch" & Guid.NewGuid().ToString("N")
-            Dim req = CType(WebRequest.Create(url), HttpWebRequest)
+            Dim req = CType(WebRequest.Create(serverUrl), HttpWebRequest)
             req.Method = "POST"
             req.ContentType = "multipart/form-data; boundary=" & boundary
             req.Headers.Add("X-Koch-Report", "1")
@@ -487,29 +556,131 @@ Namespace KochTools
                                kv.Value & vbCrLf
                     Dim b = enc.GetBytes(part) : body.Write(b, 0, b.Length)
                 Next
-                Dim head = enc.GetBytes("--" & boundary & vbCrLf & "Content-Disposition: form-data; name=""report""; filename=""report.zip""" & vbCrLf &
-                                        "Content-Type: application/zip" & vbCrLf & vbCrLf)
-                body.Write(head, 0, head.Length)
-                Dim zip = File.ReadAllBytes(zipPath) : body.Write(zip, 0, zip.Length)
-                Dim tail = enc.GetBytes(vbCrLf & "--" & boundary & "--" & vbCrLf) : body.Write(tail, 0, tail.Length)
+                If zipPath IsNot Nothing Then
+                    Dim head = enc.GetBytes("--" & boundary & vbCrLf & "Content-Disposition: form-data; name=""report""; filename=""report.zip""" & vbCrLf &
+                                            "Content-Type: application/zip" & vbCrLf & vbCrLf)
+                    body.Write(head, 0, head.Length)
+                    Dim zip = File.ReadAllBytes(zipPath) : body.Write(zip, 0, zip.Length)
+                    body.Write(enc.GetBytes(vbCrLf), 0, 2)
+                End If
+                Dim tail = enc.GetBytes("--" & boundary & "--" & vbCrLf) : body.Write(tail, 0, tail.Length)
                 req.ContentLength = body.Length
-                log("Report step: sending " & (body.Length / 1024.0).ToString("0.0", Globalization.CultureInfo.InvariantCulture) & " KB")
+                If zipPath IsNot Nothing Then log("Report step: sending " & (body.Length / 1024.0).ToString("0.0", Globalization.CultureInfo.InvariantCulture) & " KB")
                 Using rs = req.GetRequestStream()
                     body.WriteTo(rs)
                 End Using
             End Using
-            log("Report step: sent, waiting for the server's answer")
+            If zipPath IsNot Nothing Then log("Report step: sent, waiting for the server's answer")
             Try
                 Using resp = CType(req.GetResponse(), HttpWebResponse), r As New StreamReader(resp.GetResponseStream(), Encoding.UTF8)
-                    log("Report step: server answered " & CInt(resp.StatusCode) & " after " & (DateTime.Now - started).TotalSeconds.ToString("0.0", Globalization.CultureInfo.InvariantCulture) & " s")
+                    If zipPath IsNot Nothing Then log("Report step: server answered " & CInt(resp.StatusCode) & " after " & Secs(started))
                     Return r.ReadToEnd()
                 End Using
             Catch ex As WebException When ex.Response IsNot Nothing
-                log("Report step: server answered " & CInt(CType(ex.Response, HttpWebResponse).StatusCode) & " (an error) after " & (DateTime.Now - started).TotalSeconds.ToString("0.0", Globalization.CultureInfo.InvariantCulture) & " s")
+                log("Report step: server answered the " & what & " with " & CInt(CType(ex.Response, HttpWebResponse).StatusCode) & " (an error) after " & Secs(started))
                 Using r As New StreamReader(ex.Response.GetResponseStream(), Encoding.UTF8)
                     Return r.ReadToEnd()
                 End Using
             End Try
+        End Function
+
+        ''' <summary>Keeps a report that could not be sent, to send it again at the next Alibre start.</summary>
+        Public Sub Keep(zipPath As String, fields As Dictionary(Of String, String), log As Action(Of String))
+            Try
+                Directory.CreateDirectory(KeptFolder)
+                If Not fields.ContainsKey("rid") Then fields("rid") = NewId()
+                Dim rid = fields("rid")
+                File.Copy(zipPath, Path.Combine(KeptFolder, rid & ".zip"), True)
+                Dim lines = fields.Select(Function(kv) kv.Key & "=" & Convert.ToBase64String(Encoding.UTF8.GetBytes(kv.Value))).ToList()
+                lines.Add("first=" & Convert.ToBase64String(Encoding.UTF8.GetBytes(DateTime.Now.ToString("yyyy-MM-dd HH:mm", Globalization.CultureInfo.InvariantCulture))))
+                lines.Add("tries=" & Convert.ToBase64String(Encoding.UTF8.GetBytes("1")))
+                File.WriteAllLines(Path.Combine(KeptFolder, rid & ".txt"), lines)
+                log("Report step: kept to send again at the next Alibre start - " & Path.Combine(KeptFolder, rid & ".zip"))
+            Catch ex As Exception
+                log("Report step: could not keep it to send again - " & ex.Message)
+            End Try
+        End Sub
+
+        Private Function ReadKept(txt As String) As Dictionary(Of String, String)
+            Dim d As New Dictionary(Of String, String)
+            For Each l In File.ReadAllLines(txt)
+                Dim i = l.IndexOf("="c)
+                If i > 0 Then d(l.Substring(0, i)) = Encoding.UTF8.GetString(Convert.FromBase64String(l.Substring(i + 1)))
+            Next
+            Return d
+        End Function
+
+        ''' <summary>Sends this add-on's kept reports again, after delayMs, in the background. Each is tried once per
+        ''' Alibre start, at most MaxTries times and for KeepDays days; then it is left in the folder and the log says so.</summary>
+        Public Sub SendKeptLater(product As String, log As Action(Of String), delayMs As Integer, Optional serverUrl As String = Url)
+            Threading.Tasks.Task.Run(Sub()
+                                         Try
+                                             Threading.Thread.Sleep(delayMs)
+                                             SendKept(product, log, serverUrl)
+                                         Catch
+                                         End Try
+                                     End Sub)
+        End Sub
+
+        ''' <summary>The work of SendKeptLater, at once (also for the test). Returns how many were sent.</summary>
+        Public Function SendKept(product As String, log As Action(Of String), Optional serverUrl As String = Url) As Integer
+            If Not Directory.Exists(KeptFolder) Then Return 0
+            Dim sent = 0
+            For Each txt In Directory.GetFiles(KeptFolder, "*.txt")
+                Dim zip = Path.ChangeExtension(txt, ".zip")
+                Dim f As Dictionary(Of String, String)
+                Try
+                    f = ReadKept(txt)
+                Catch
+                    Continue For
+                End Try
+                If Val(f, "product") <> product OrElse Not File.Exists(zip) Then Continue For
+                Dim rid = Val(f, "rid")
+                Dim tries = 1
+                Integer.TryParse(Val(f, "tries"), tries)
+                If tries >= MaxTries OrElse File.GetCreationTime(zip) < DateTime.Now.AddDays(-KeepDays) Then
+                    If Val(f, "given up") = "" Then
+                        log("Report " & rid & " (first tried " & Val(f, "first") & ") is not sent again any more - " & tries & " tries. It is in " & zip)
+                        File.AppendAllLines(txt, {"given up=" & Convert.ToBase64String(Encoding.UTF8.GetBytes("1"))})
+                    End If
+                    Continue For
+                End If
+                ' one add-on at a time per report (the core may reload while this runs)
+                Dim lockPath = txt & ".sending"
+                Try
+                    If File.Exists(lockPath) AndAlso File.GetLastWriteTime(lockPath) > DateTime.Now.AddMinutes(-10) Then Continue For
+                    File.WriteAllText(lockPath, "")
+                Catch
+                    Continue For
+                End Try
+                Try
+                    log("Report " & rid & " (first tried " & Val(f, "first") & "): sending again, try " & (tries + 1))
+                    Dim fields = f.Where(Function(kv) kv.Key <> "first" AndAlso kv.Key <> "tries" AndAlso kv.Key <> "given up").ToDictionary(Function(kv) kv.Key, Function(kv) kv.Value)
+                    Dim answer = Send(serverUrl, zip, fields, log)
+                    Dim id = SentId(answer)
+                    If id <> "" Then
+                        log("Report sent on a later try: number " & id & ", first tried " & Val(f, "first") & ", e-mailed on by the server: " & If(answer.Contains("""mailed"":true"), "yes", "no"))
+                        File.Delete(txt) : File.Delete(zip)
+                        sent += 1
+                    Else
+                        Throw New Exception(Brief(answer))
+                    End If
+                Catch ex As Exception
+                    log("Report " & rid & " still not sent (" & ex.Message & ") - tried " & (tries + 1) & " times, tries again at the next Alibre start")
+                    Try
+                        Dim lines = File.ReadAllLines(txt).Where(Function(l) Not l.StartsWith("tries=")).ToList()
+                        lines.Add("tries=" & Convert.ToBase64String(Encoding.UTF8.GetBytes((tries + 1).ToString())))
+                        File.WriteAllLines(txt, lines)
+                    Catch
+                    End Try
+                Finally
+                    Try
+                        File.Delete(lockPath)
+                    Catch
+                    End Try
+                End Try
+            Next
+            Return sent
         End Function
 
     End Module
